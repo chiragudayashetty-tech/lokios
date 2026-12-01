@@ -1,5 +1,6 @@
 'use client'
 
+import { daysLate } from '@/lib/utils/restart'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { XP_REWARDS, DIFFICULTY_LEVELS } from '@/lib/constants'
@@ -186,11 +187,7 @@ export function useTasksInternal(user) {
         const todayStr = getLocalDateStr()
         const cleanDueDate = task.due_date.substring(0, 10)
         if (cleanDueDate < todayStr) {
-          const [tY, tM, tD] = todayStr.split('-').map(Number)
-          const [dY, dM, dD] = cleanDueDate.split('-').map(Number)
-          const todayUtc = Date.UTC(tY, tM - 1, tD)
-          const dueUtc = Date.UTC(dY, dM - 1, dD)
-          overdueDays = Math.max(1, Math.round((todayUtc - dueUtc) / (1000 * 60 * 60 * 24)))
+          overdueDays = daysLate(cleanDueDate, todayStr)
         }
       }
 

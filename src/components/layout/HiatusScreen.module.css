@@ -1,0 +1,23 @@
+.screen { position: fixed; inset: 0; z-index: 5000; overflow: hidden auto; background: var(--bg-primary); }
+.ghost { position: fixed; inset: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 24px; padding: 40px; filter: blur(22px); opacity: 0.5; }
+.ghost span { min-height: 150px; border-radius: 24px; background: color-mix(in oklab, var(--accent-primary) 26%, var(--bg-primary)); }
+.ghost span:nth-child(3n) { background: color-mix(in oklab, var(--accent-2) 24%, var(--bg-primary)); }
+.fog {
+  position: fixed; inset: -30%; pointer-events: none; filter: blur(50px);
+  background:
+    radial-gradient(ellipse 40% 24% at 25% 35%, rgba(205, 220, 240, 0.3), transparent 70%),
+    radial-gradient(ellipse 45% 22% at 70% 60%, rgba(205, 220, 240, 0.26), transparent 70%),
+    radial-gradient(ellipse 60% 20% at 45% 82%, rgba(205, 220, 240, 0.3), transparent 70%);
+  animation: drift 34s ease-in-out infinite alternate;
+}
+.fogBack { animation-duration: 52s; animation-direction: alternate-reverse; opacity: 0.7; }
+.content { position: relative; min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 16px; }
+.content :global(.winter-loader) { position: static; min-height: 0; width: 100%; background: none; }
+.details { margin-top: 28px; text-align: center; color: var(--text-secondary); }
+.details p { max-width: 400px; margin: 20px auto; font-size: 14px; line-height: 1.6; }
+.count { display: flex; justify-content: center; gap: 22px; }
+.count b { display: block; font: 800 2rem var(--font-display); font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.count small { font-size: 12px; color: var(--text-secondary); }
+.level { padding: 6px 16px; border: 1px solid var(--border-subtle); border-radius: 99px; font-weight: 700; color: var(--text-primary); }
+@keyframes drift { from { transform: translate3d(-8%, -3%, 0); } to { transform: translate3d(8%, 4%, 0); } }
+@media (prefers-reduced-motion: reduce) { .fog { animation: none; } }

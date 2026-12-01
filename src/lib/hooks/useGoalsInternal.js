@@ -1,5 +1,6 @@
 'use client'
 
+import { daysLate } from '@/lib/utils/restart'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { XP_REWARDS } from '@/lib/constants'
@@ -197,11 +198,7 @@ export function useGoalsInternal(user) {
           const todayStr = getLocalDateStr()
           const cleanDeadline = deadline.substring(0, 10)
           if (cleanDeadline < todayStr) {
-            const [tY, tM, tD] = todayStr.split('-').map(Number)
-            const [dY, dM, dD] = cleanDeadline.split('-').map(Number)
-            const todayUtc = Date.UTC(tY, tM - 1, tD)
-            const dueUtc = Date.UTC(dY, dM - 1, dD)
-            overdueDays = Math.max(1, Math.round((todayUtc - dueUtc) / (1000 * 60 * 60 * 24)))
+            overdueDays = daysLate(cleanDeadline, todayStr)
             penaltyDeduction = overdueDays * 5
             xpAmount = Math.max(0, xpAmount - penaltyDeduction)
           }

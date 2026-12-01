@@ -1,6 +1,7 @@
 // Completing a task: the row, its XP (difficulty minus 5 XP per overdue day),
 // time-block rewards, a proof-of-work log and the next copy of a recurring task.
 // Shared by the app (useTasksInternal) and the Claude connector (/api/mcp).
+import { daysLate } from '@/lib/utils/restart'
 import { createClient } from '@/lib/supabase/client'
 import { getLocalDateStr } from '@/lib/utils/dates'
 import { robustAwardXP } from '@/lib/utils/xpFallback'
@@ -67,11 +68,7 @@ export async function completeTaskAction({ userId, task, proofUrl = null, comple
     const todayStr = getLocalDateStr()
     const cleanDueDate = task.due_date.substring(0, 10)
     if (cleanDueDate < todayStr) {
-      const [tY, tM, tD] = todayStr.split('-').map(Number)
-      const [dY, dM, dD] = cleanDueDate.split('-').map(Number)
-      const todayUtc = Date.UTC(tY, tM - 1, tD)
-      const dueUtc = Date.UTC(dY, dM - 1, dD)
-      overdueDays = Math.max(1, Math.round((todayUtc - dueUtc) / (1000 * 60 * 60 * 24)))
+      overdueDays = daysLate(cleanDueDate, todayStr)
       const penaltyDeduction = overdueDays * 5
       xpAward = Math.max(0, baseXP - penaltyDeduction)
     }

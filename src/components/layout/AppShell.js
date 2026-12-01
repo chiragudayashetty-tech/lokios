@@ -18,7 +18,8 @@ import GameOverlays from '@/components/game/GameOverlays'
 import WeeklyScorecard from '@/components/game/WeeklyScorecard'
 import AppServices from '@/components/layout/AppServices'
 import RestartLock from '@/components/layout/RestartLock'
-import { isLockedPath } from '@/lib/utils/restart'
+import HiatusScreen from '@/components/layout/HiatusScreen'
+import { isLockedPath, isHiatusDay } from '@/lib/utils/restart'
 import MissionOverlays from '@/components/goals/MissionOverlays'
 import AchievementService from '@/components/achievements/AchievementService'
 import { calculateLevel, getRankForXp } from '@/lib/utils/xp'
@@ -65,7 +66,19 @@ const ShellContext = createContext(false)
  */
 export function PersistentShell({ children }) {
   const pathname = usePathname() || '/'
-  if (CHROMELESS.some(rx => rx.test(pathname))) return children
+  const hasMounted = useHasMounted()
+  const [hiatus, setHiatus] = useState(() => isHiatusDay())
+  // Re-check so an open tab locks and unlocks by itself
+  useEffect(() => {
+    const t = setInterval(() => setHiatus(isHiatusDay()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  const chromeless = CHROMELESS.some(rx => rx.test(pathname))
+  if (!chromeless || pathname.startsWith('/report')) {
+    if (!hasMounted) return null
+    if (hiatus) return <HiatusScreen />
+  }
+  if (chromeless) return children
   return (
     <ShellContext.Provider value={true}>
       <AppShellFrame>{children}</AppShellFrame>

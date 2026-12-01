@@ -14,6 +14,7 @@ import { habitsScheduledOn } from '@/lib/utils/xpRules'
 import { progressOf } from '@/lib/utils/missions'
 import { sleepWindow, sleepXp } from '@/lib/utils/sleep'
 import { isVacationDay } from '@/lib/utils/vacation'
+import { isHiatusDay, HIATUS_UNTIL } from '@/lib/utils/restart'
 
 const read = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
 const write = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
@@ -37,7 +38,10 @@ function pick(rows, ref, kind) {
 
 export function registerTools(server, asOwner) {
   const tool = (name, title, description, inputSchema, fn, annotations = read) =>
-    server.registerTool(name, { title, description, inputSchema, annotations }, (args) => asOwner((sb, uid) => fn(args, sb, uid)).then(out))
+    server.registerTool(name, { title, description, inputSchema, annotations }, (args) => {
+      if (!annotations.readOnlyHint && isHiatusDay()) throw new Error(`Loki OS is on hiatus until ${HIATUS_UNTIL}; nothing can be changed.`)
+      return asOwner((sb, uid) => fn(args, sb, uid)).then(out)
+    })
 
   // ── Read ─────────────────────────────────────────────────────────────────
   tool('get_today', 'Today in Loki OS', 'Today\'s (or a given date\'s) habits with status, open and done tasks, sleep, spend and XP. Call this first to get habit and task names/ids.', { date: dateArg.optional() }, async ({ date }, sb, uid) => {
