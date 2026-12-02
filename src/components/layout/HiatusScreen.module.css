@@ -21,3 +21,5 @@
 .level { padding: 6px 16px; border: 1px solid var(--border-subtle); border-radius: 99px; font-weight: 700; color: var(--text-primary); }
 @keyframes drift { from { transform: translate3d(-8%, -3%, 0); } to { transform: translate3d(8%, 4%, 0); } }
 @media (prefers-reduced-motion: reduce) { .fog { animation: none; } }
+.open { display: flex; justify-content: center; gap: 10px; margin-bottom: 18px; }
+.open :global(.btn) { display: inline-flex; align-items: center; gap: 6px; }

@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { Wallet, Building2 } from 'lucide-react'
 import { useOSSlice } from '@/lib/context/OSContext'
 import WinterLoader from '@/components/ui/WinterLoader'
 import { calculateLevel } from '@/lib/utils/xp'
@@ -41,6 +43,10 @@ export default function HiatusScreen() {
             {parts.map(([label, value]) => <div key={label}><b>{value}</b><small>{label}</small></div>)}
           </div>
           <p>Back {until.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}. Everything is paused. No penalties, nothing to catch up on.</p>
+          <div className={styles.open}>
+            <Link href="/budget" className="btn btn-secondary"><Wallet size={16} /> Budget</Link>
+            <Link href="/business" className="btn btn-secondary"><Building2 size={16} /> Business</Link>
+          </div>
           {profile && <span className={styles.level}>Level {calculateLevel(profile.total_xp || 0)}</span>}
         </div>
       </main>

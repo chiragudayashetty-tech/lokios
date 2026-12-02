@@ -19,7 +19,7 @@ import WeeklyScorecard from '@/components/game/WeeklyScorecard'
 import AppServices from '@/components/layout/AppServices'
 import RestartLock from '@/components/layout/RestartLock'
 import HiatusScreen from '@/components/layout/HiatusScreen'
-import { isLockedPath, isHiatusDay } from '@/lib/utils/restart'
+import { isLockedPath, isHiatusDay, isHiatusOpenPath } from '@/lib/utils/restart'
 import MissionOverlays from '@/components/goals/MissionOverlays'
 import AchievementService from '@/components/achievements/AchievementService'
 import { calculateLevel, getRankForXp } from '@/lib/utils/xp'
@@ -76,7 +76,7 @@ export function PersistentShell({ children }) {
   const chromeless = CHROMELESS.some(rx => rx.test(pathname))
   if (!chromeless || pathname.startsWith('/report')) {
     if (!hasMounted) return null
-    if (hiatus) return <HiatusScreen />
+    if (hiatus && !isHiatusOpenPath(pathname)) return <HiatusScreen />
   }
   if (chromeless) return children
   return (

@@ -13,6 +13,8 @@ export const HIATUS_FROM = '2026-12-01'
 export const HIATUS_UNTIL = '2027-01-01'
 
 const inRange = (date, from, until) => !!date && date >= from && date < until
+export const OPEN_DURING_HIATUS = ['/budget', '/business']
+export const isHiatusOpenPath = (pathname) => OPEN_DURING_HIATUS.some((p) => pathname === p || pathname.startsWith(`${p}/`))
 export const isHiatusDay = (date = getLocalDateStr()) => inRange(date, HIATUS_FROM, HIATUS_UNTIL)
 const isRestartLockDay = (date) => inRange(date, LOCK_FROM, RESTART_DATE)
 export const isLockDay = (date) => isRestartLockDay(date) || (!!date && isHiatusDay(date))
