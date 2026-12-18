@@ -30,6 +30,8 @@ begin
     raise exception 'award_xp requires a source_id';
   end if;
 
+  perform pg_advisory_xact_lock(hashtextextended(v_uid::text || ':' || p_source_id, 0));
+
   -- Today's events keep the real time; back-dated ones sit at local noon.
   v_created := case
     when v_date = (now() at time zone 'Asia/Kolkata')::date then now()
@@ -80,6 +82,8 @@ begin
   if v_uid is null then
     raise exception 'not authenticated';
   end if;
+
+  perform pg_advisory_xact_lock(hashtextextended(v_uid::text || ':' || p_source_id, 0));
 
   delete from xp_history
   where user_id = v_uid and source_id = p_source_id and amount > 0

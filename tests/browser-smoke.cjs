@@ -1,5 +1,7 @@
 const { chromium } = require('/opt/codex/runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright')
 const fs = require('fs')
+const artifactDir = process.env.LOKIOS_ARTIFACT_DIR || 'tests/artifacts'
+fs.mkdirSync(artifactDir, { recursive: true })
 const user = {id:'11111111-1111-4111-8111-111111111111',aud:'authenticated',role:'authenticated',email:'fixture@example.test',app_metadata:{},user_metadata:{}}
 const enc = value => Buffer.from(JSON.stringify(value)).toString('base64url')
 const token = `${enc({alg:'HS256',typ:'JWT'})}.${enc({sub:user.id,role:'authenticated',exp:4102444800})}.signature`
@@ -16,12 +18,17 @@ const session = {access_token:token,refresh_token:'fixture',token_type:'bearer',
   if (await page.locator('nav[aria-label="Primary"] a').count() !== 5) throw new Error('Expected five mobile destinations')
   if (await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)) throw new Error('Horizontal overflow on Today')
   if(name === 'mobile') { const bottom = await page.getByText('Call the studio', {exact:true}).first().evaluate(el=>el.getBoundingClientRect().bottom); if(bottom > height) throw new Error('Priorities extend below the first screen') }
-  await page.screenshot({path:`tests/artifacts/today-${name}.png`,fullPage:true})
+  await page.screenshot({path:`${artifactDir}/today-${name}.png`,fullPage:true})
   if(name === 'desktop') { await page.getByRole('button',{name:'Complete Prepare the launch brief'}).click(); await page.getByRole('button',{name:'Complete Prepare the launch brief'}).waitFor({state:'detached',timeout:5000}) }
   await page.getByRole('button',{name:'Quick add'}).click(); await page.getByLabel('Task', {exact:true}).fill('Fixture task'); await page.getByRole('button',{name:'Close',exact:true}).click()
   await page.getByRole('link',{name:'Workspace',exact:true}).last().click(); await page.getByText('Project notes').waitFor(); await page.getByText('Project notes').click()
-  await page.locator('.tiptap').fill('Edited fixture document'); await page.getByText('Saved',{exact:true}).waitFor({timeout:5000});
-  await page.screenshot({path:`tests/artifacts/editor-${name}.png`,fullPage:true})
+  await context.setOffline(true)
+  await page.locator('.tiptap').fill(`Edited fixture document on ${name}`)
+  await page.getByText('Offline · draft kept on this device').waitFor()
+  if (!(await page.evaluate(() => Object.entries(localStorage).some(([key, value]) => key.startsWith('lokios_draft_') && value.includes('Edited fixture document'))))) throw new Error('Missing local offline draft')
+  await context.setOffline(false)
+   await page.getByText('Saved',{exact:true}).waitFor({timeout:5000});
+  await page.screenshot({path:`${artifactDir}/editor-${name}.png`,fullPage:true})
   await page.getByRole('button',{name:'All pages'}).click(); await page.getByText('Project notes').click(); if (!(await page.locator('.tiptap').innerText()).includes('Edited fixture document')) throw new Error('Document did not persist')
   console.log(name, 'PASS: five destinations, three priorities, no Today overflow, capture opens, editor saves and reloads')
   await context.close()

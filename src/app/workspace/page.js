@@ -35,14 +35,35 @@ function DocumentEditor({ doc, userId, onSaved, onClose }) {
   }, [editor, draftKey, doc.version])
   const save = useCallback(async () => {
     if (!editor || !dirty.current || inFlight.current) return
+    if (!navigator.onLine) {
+      setState('Offline · draft kept on this device')
+      return
+    }
     inFlight.current = true; dirty.current = false; setState('Saving…')
     const body = { title: titleRef.current.trim() || 'Untitled', content: editor.getJSON(), version: version.current + 1, updated_at: new Date().toISOString() }
     const { data, error } = await createClient().from('workspace_documents').update(body).eq('id', doc.id).eq('user_id', userId).eq('version', version.current).select().maybeSingle()
     inFlight.current = false
     if (error || !data) { dirty.current = true; setState(error ? `Save failed: ${error.message}` : 'Conflict: this page changed elsewhere. Copy your text before reloading.'); return }
-    version.current = data.version; onSaved(data); if (!dirty.current) { try { localStorage.removeItem(draftKey) } catch {} } setState(dirty.current ? 'Unsaved changes' : 'Saved')
+    version.current = data.version
+    onSaved(data)
+    try {
+      if (dirty.current) {
+        localStorage.setItem(draftKey, JSON.stringify({
+          title: titleRef.current,
+          content: editor.getJSON(),
+          version: data.version,
+        }))
+      } else {
+        localStorage.removeItem(draftKey)
+      }
+    } catch { /* The active editor still has the draft. */ }
+    setState(dirty.current ? 'Unsaved changes' : 'Saved')
   }, [doc.id, draftKey, editor, onSaved, userId])
   useEffect(() => { if (state !== 'Unsaved changes') return; timer.current = setTimeout(save, 900); return () => clearTimeout(timer.current) }, [state, title, save])
+  useEffect(() => {
+    window.addEventListener('online', save)
+    return () => window.removeEventListener('online', save)
+  }, [save])
   useEffect(() => { const warn = e => { if (dirty.current || inFlight.current) { e.preventDefault(); e.returnValue = '' } }; window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn) }, [])
   function close() { if ((dirty.current || inFlight.current) && !confirm('This page has unsaved changes. Close anyway?')) return; onClose() }
   return <div className="v2-editor"><div className="v2-row"><button className="v2-link-button" onClick={close}>← All pages</button><span aria-live="polite">{state}</span><button className="v2-link-button" onClick={save}>Save</button></div><input className="v2-doc-title" aria-label="Page title" value={title} onChange={e => { titleRef.current = e.target.value; setTitle(e.target.value); dirty.current = true; setState('Unsaved changes'); try { localStorage.setItem(draftKey, JSON.stringify({ title: e.target.value, content: editor?.getJSON() || doc.content, version: version.current })) } catch {} }}/><div className="v2-toolbar" role="toolbar" aria-label="Formatting"><button onClick={() => editor?.chain().focus().toggleBold().run()}><b>B</b></button><button onClick={() => editor?.chain().focus().toggleItalic().run()}><i>I</i></button><button onClick={() => editor?.chain().focus().toggleHeading({level: 2}).run()}>H2</button><button onClick={() => editor?.chain().focus().toggleBulletList().run()}>List</button><button onClick={() => editor?.chain().focus().toggleTaskList().run()}>Checklist</button><button onClick={() => editor?.chain().focus().toggleBlockquote().run()}>Quote</button><button onClick={() => editor?.chain().focus().toggleCodeBlock().run()}>Code</button></div><EditorContent editor={editor} /></div>
