@@ -216,6 +216,7 @@ async function legacyAwardXP(
     if (sourceId) {
       const exact = await findBySourceId(supabase, userId, sourceId)
 
+      if (exact && exact.some(r => Number(r.amount) < 0)) return false // Preserve historical penalties.
       if (exact && exact.length > 0) {
         matchedIds.push(...exact.map(r => r.id))
         oldXpTotal += exact.reduce((sum, r) => sum + (r.amount || 0), 0)
@@ -243,7 +244,7 @@ async function legacyAwardXP(
 
       if (dateRows && dateRows.length > 0) {
         for (const row of dateRows) {
-          if (matchedIds.includes(row.id)) continue
+          if (matchedIds.includes(row.id) || Number(row.amount) < 0) continue
           let isMatch = false
           if (routineName && extractRoutineName(row.description) === routineName) {
             isMatch = true
@@ -358,9 +359,10 @@ async function legacyRemoveXP(userId, sourceType, sourceId, fixedAmount = null, 
   try {
     if (sourceId) {
       const items = await findBySourceId(supabase, userId, sourceId)
-      if (items && items.length > 0) {
-        matchedIds.push(...items.map(r => r.id))
-        deductionAmount += items.reduce((sum, r) => sum + (r.amount || 0), 0)
+      const credited = (items || []).filter(r => Number(r.amount) > 0)
+      if (credited.length > 0) {
+        matchedIds.push(...credited.map(r => r.id))
+        deductionAmount += credited.reduce((sum, r) => sum + (r.amount || 0), 0)
       }
     }
     // (Deleting every row of a source_type when no id was given was removed: it wiped history.)
@@ -384,7 +386,7 @@ async function legacyRemoveXP(userId, sourceType, sourceId, fixedAmount = null, 
           else if (taskName && extractTaskName(row.description) === taskName) isMatch = true
           else if (row.description && row.description.toLowerCase().includes(description.toLowerCase())) isMatch = true
 
-          if (isMatch) {
+          if (isMatch && Number(row.amount) > 0) {
             matchedIds.push(row.id)
             deductionAmount += (row.amount || 0)
           }

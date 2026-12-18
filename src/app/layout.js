@@ -7,6 +7,7 @@ import './game.css'
 import './app-features.css'
 import './round2.css'
 import './tailwind.css'
+import './lokios-v2.css'
 export const metadata = {
   title: 'ChiragOS',
   description: 'A private operating system for focus, execution, and discipline.',

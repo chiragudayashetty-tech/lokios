@@ -28,6 +28,7 @@ export const DEFAULT_SETTINGS = {
   theme: { season: 'auto', accent: 'level', snow: true, motion: 'auto', density: 'comfortable' },
   screenCaps: { social: 60, video: 60, games: 30, doom: 60 }, // daily caps in minutes (#44)
   extendedDay: '',           // Today → Extend day: this date stays open until 04:00 next morning
+  todayChoices: { tasks: [], habits: [] }, // explicit optional priorities and essentials
   vacationDays: [],          // claimed vacation dates (earned: 1 per 3 levels, max 5 banked)
 }
 
