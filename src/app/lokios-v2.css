@@ -26,3 +26,11 @@
 @media(prefers-reduced-motion:reduce) { .v2-page *,.v2-editor * { scroll-behavior:auto!important; animation:none!important; transition:none!important; } }
 
 .v2-chooser { margin:12px 0; color:var(--text-muted); }.v2-chooser summary { cursor:pointer; min-height:44px; padding:10px 0; }.v2-chooser label { display:flex; align-items:center; min-height:44px; gap:10px; }.v2-chooser input { width:20px; min-height:20px; margin:0; }
+.v2-period { margin-block: 6px; padding-inline-start: 10px; border-inline-start: 1px solid #657380; }
+.v2-period summary { min-height: 44px; padding-block: 10px; cursor: pointer; }
+.v2-plan progress { display: block; max-width: 100%; margin-block: 8px; accent-color: var(--v2-mint); }
+.v2-page-head { padding-block: 8px 20px; }
+.v2-editor .tiptap table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.v2-editor .tiptap :is(td, th) { border: 1px solid #657380; padding: 8px; overflow-wrap: anywhere; }
+.v2-page .v2-list button { flex-shrink: 0; }
+.v2-page .v2-list .v2-doc-link { flex-shrink: 1; }
