@@ -68,3 +68,37 @@ export function planCapacity(ranked, availableMinutes, bufferPercent = 20) {
   }
   return { capacity, used, scheduled, overflow, unknown }
 }
+
+/** Allocate advisory blocks inside an explicit working window, around calendar events. */
+export function scheduleAroundCalendar(ranked, events, start, end, bufferPercent = 20) {
+  const from = new Date(start).getTime()
+  const until = new Date(end).getTime()
+  if (!Number.isFinite(from) || !Number.isFinite(until) || from >= until) {
+    return { capacity: 0, blocks: [], overflow: ranked, unknown: [] }
+  }
+  const busy = events.map(event => [
+    Math.max(from, Date.parse(event.start_time)),
+    Math.min(until, Date.parse(event.end_time)),
+  ]).filter(([begin, finish]) => begin < finish).sort(([a], [b]) => a - b)
+  const free = []
+  let cursor = from
+  for (const [begin, finish] of busy) {
+    if (begin > cursor) free.push([cursor, begin])
+    cursor = Math.max(cursor, finish)
+  }
+  if (cursor < until) free.push([cursor, until])
+  const totalMinutes = free.reduce((sum, [begin, finish]) => sum + (finish - begin) / 60000, 0)
+  const capacity = Math.floor(totalMinutes * (1 - Math.min(100, Math.max(0, bufferPercent)) / 100))
+  let remaining = capacity
+  const blocks = [], overflow = [], unknown = []
+  for (const item of ranked) {
+    if (!(item.effort.minutes > 0)) { unknown.push(item); continue }
+    const duration = item.effort.minutes * 60000
+    const slot = free.find(([begin, finish]) => finish - begin >= duration)
+    if (!slot || item.effort.minutes > remaining) { overflow.push(item); continue }
+    blocks.push({ item, start: new Date(slot[0]).toISOString(), end: new Date(slot[0] + duration).toISOString() })
+    slot[0] += duration
+    remaining -= item.effort.minutes
+  }
+  return { capacity, blocks, overflow, unknown }
+}

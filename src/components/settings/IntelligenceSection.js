@@ -21,6 +21,8 @@ export default function IntelligenceSection({ s, update }) {
       {label}
       <input type="number" min={0} max={max} value={settings[key]} onChange={event => change(key, Math.max(0, Math.min(max, Number(event.target.value))))} />
     </label>)}
+    <label>Earliest suggested work <input type="time" value={settings.workStart || ''} onChange={event => change('workStart', event.target.value)}/></label>
+    <label>Latest suggested work <input type="time" value={settings.workEnd || ''} onChange={event => change('workEnd', event.target.value)}/></label>
     <button type="button" className="v2-link-button" onClick={() => update({ intelligence: {} })}>Reset planning preferences</button>
   </details>
 }

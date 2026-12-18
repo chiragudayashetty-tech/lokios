@@ -8,13 +8,15 @@ import { useOS, useOSSlice } from '@/lib/context/OSContext'
 import { getLocalDateStr } from '@/lib/utils/dates'
 
 import DailyCheckIn from '@/components/v2/DailyCheckIn'
-import { rankTasks, planCapacity, preferences } from '@/lib/intelligence/engine.mjs'
+import { rankTasks, planCapacity, preferences, scheduleAroundCalendar } from '@/lib/intelligence/engine.mjs'
 import { calculateLevel } from '@/lib/utils/xp'
 
 export default function TodayPage() {
   const { user } = useOSSlice('auth')
+  const { events = [], loading: calendarLoading } = useOSSlice('calendar')
   const { goals = [] } = useOSSlice('goals')
   const { profile } = useOSSlice('profile')
+  const [scheduleNow, setScheduleNow] = useState(() => Date.now())
   const [finishing, setFinishing] = useState(null)
   const [completionError, setCompletionError] = useState('')
   const settings = useSettings()
@@ -28,6 +30,11 @@ export default function TodayPage() {
   const intelligence = { ...preferences, ...settings.intelligence }
   const ranked = rankTasks(tasks, goals, today, intelligence)
   const capacity = intelligence.capacityMinutes > 0 ? planCapacity(ranked, intelligence.capacityMinutes, intelligence.bufferPercent) : null
+  const windowStart = intelligence.workStart && new Date(`${today}T${intelligence.workStart}`)
+  const windowEnd = intelligence.workEnd && new Date(`${today}T${intelligence.workEnd}`)
+  const schedule = windowStart && windowEnd && !calendarLoading && windowStart < windowEnd
+    ? scheduleAroundCalendar(ranked, events, Math.max(scheduleNow, windowStart.getTime()), windowEnd, intelligence.bufferPercent)
+    : null
   const suggested = intelligence.automatic ? ranked.map(item => item.task) : available
   const priorities = (selectedTasks.length ? selectedTasks : suggested).slice(0,3)
   const scheduled = habits.filter(h => !h.frequency_days || h.frequency_days.includes(new Date().getDay()))
@@ -60,12 +67,18 @@ export default function TodayPage() {
       {completionError && <p role="alert">{completionError}</p>}
       {loading ? <p>Loading your tasks…</p> : error ? <p role="alert">{error}</p> : priorities.length ? <div className="v2-list">{priorities.map(t => <div className="v2-item" key={t.id}><button className={`v2-check ${finishing === t.id ? 'is-finishing' : ''}`} disabled={!!finishing} type="button" aria-label={`Complete ${t.title}`} onClick={() => finish(t.id)}><Check size={17}/></button><span>{t.title}</span>{t.due_date && <small>{t.due_date.slice(0,10) < today ? 'Due earlier' : t.due_date.slice(0,10) === today ? 'Today' : t.due_date.slice(0,10)}</small>}</div>)}</div> : <div className="v2-empty">No priorities yet. Add a task when you’re ready.</div>}
     </section>
-    {intelligence.automatic && priorities.length > 0 && <details className="v2-chooser">
+    {intelligence.automatic && priorities.length > 0 && <details className="v2-chooser" onToggle={event => { if (event.currentTarget.open) setScheduleNow(Date.now()) }}>
       <summary>Why these tasks?</summary>
       <ul>{ranked.filter(item => priorities.some(task => task.id === item.task.id)).map(({ task, reasons, effort }) =>
         <li key={task.id}><strong>{task.title}</strong> · {reasons.join(' · ') || 'Open task'}{effort.minutes && ` · ${effort.minutes} min (${effort.confidence})`}{effort.count > 0 && ` · ${effort.count} recorded comparisons`}</li>
       )}</ul>
-      {capacity && <p>{capacity.used} of {capacity.capacity} available minutes fit after buffer. {capacity.overflow.length} estimated tasks do not fit. {capacity.unknown.length} have unknown effort.</p>}
+      {schedule && <><p>{schedule.capacity} available minutes after calendar commitments and buffer.</p>
+        <ol>{schedule.blocks.slice(0, 3).map(({ item, start, end }) => <li key={item.task.id}>
+          {new Date(start).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})}–{new Date(end).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})} · {item.task.title}
+        </li>)}</ol>
+        {schedule.overflow.length > 0 && <p>{schedule.overflow.length} estimated tasks need another window.</p>}
+      </>}
+      {!schedule && capacity && <p>{capacity.used} of {capacity.capacity} available minutes fit after buffer. {capacity.overflow.length} estimated tasks do not fit. {capacity.unknown.length} have unknown effort.</p>}
     </details>}
     <details className="v2-chooser"><summary>Choose priorities</summary><p>Select up to three tasks.</p>{available.map(t => <label key={t.id}><input type="checkbox" checked={(chosen.tasks || []).includes(t.id)} onChange={() => choose('tasks',t.id)} /> {t.title}</label>)}</details>
     <section className="v2-section"><div className="v2-row"><div><span className="v2-eyebrow">OPTIONAL</span><h2>Daily essentials</h2></div><Link href="/quests">Manage <ChevronRight size={16}/></Link></div><div className="v2-list">{essentials.map(h => { const done = todayLogs.some(l => l.habit_id === h.id && (l.status === 'completed' || !l.status)); return <div className="v2-item" key={h.id}><button className={`v2-check ${done ? 'done' : ''}`} type="button" aria-label={`${done ? 'Undo' : 'Complete'} ${h.title}`} onClick={() => toggleHabit(h.id)}><Check size={17}/></button><span>{h.title}</span></div> })}{!essentials.length && <p>Nothing to check in on today.</p>}</div></section>

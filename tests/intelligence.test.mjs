@@ -38,3 +38,16 @@ test('after inactivity, an overdue task remains actionable without penalties or 
   assert.deepEqual(result.reasons, ['Due date has passed'])
   assert.equal(task.status, 'pending')
 })
+
+test('calendar suggestions use gaps, merge overlaps and reserve buffer', async () => {
+  const { scheduleAroundCalendar } = await import('../src/lib/intelligence/engine.mjs')
+  const ranked = [50, 60, 50].map(minutes => ({ effort: { minutes } }))
+  const events = [
+    { start_time: '2027-01-05T10:00Z', end_time: '2027-01-05T11:00Z' },
+    { start_time: '2027-01-05T10:30Z', end_time: '2027-01-05T11:30Z' },
+  ]
+  const result = scheduleAroundCalendar(ranked, events, '2027-01-05T09:00Z', '2027-01-05T13:00Z', 20)
+  assert.equal(result.capacity, 120)
+  assert.equal(result.blocks[1].start, '2027-01-05T11:30:00.000Z')
+  assert.equal(result.overflow.length, 1)
+})
