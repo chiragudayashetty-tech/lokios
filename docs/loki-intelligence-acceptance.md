@@ -31,3 +31,18 @@ No database migration is required by this increment. To roll back the UI and beh
 | Visual review | No fresh full desktop or mobile visual review was performed for this increment. |
 
 The follow-up uses existing profile settings and requires no migration. Reverting the new commits removes the UI and scheduling behavior. Saved period notes remain in profile settings. The RLS test runs in a rollback transaction on a disposable database.
+
+## Three-milestone follow-up
+
+| Requirement | Acceptance |
+| --- | --- |
+| Goal hierarchy | Partial. Goals can be assigned and detached from parents. Embedded PostgreSQL verified valid moves, rejection of cycles and rejection of parents from another user. Plans groups deadlines by calendar periods and provides period notes. Goal cards link to parents. A full tree view and progress rollups across descendants remain open. |
+| Workspace | Partial. Added page moves and search over rendered text instead of editor JSON keys. Existing favorite, archive, restore, draft recovery and attachment controls remain available. Real Storage and conflict recovery across devices remain unverified. |
+| Adaptive scheduling | Partial. Suggestions fit inside a user-defined work window and around available calendar events. Live calendar coverage and full-day workload validation remain open. |
+| Blockers and recurring tasks | Partial. Delaying a task through the existing Tomorrow action counts actual date changes without deducting XP. Today can surface and dismiss a repeated delay, and suggests groups of recurring tasks by category. Blocker responses, scheduled batching and opportunity assessment remain open. |
+| Beyond Tatva targets | Partial. Finance accepts one manually sourced target per month with a gap, required pace and optional workload estimate. Automatic metric ingestion and multiple targets per month remain open. |
+| Reports and learned profile | Partial. Progress shows seven-day and monthly task completion and estimation accuracy. Settings shows inferred task durations, source, evidence count, confidence and latest measurement. Business, progress, blocker and pattern reports remain open. |
+| Build and deterministic tests | Production build and 13 regression tests passed. |
+| Live Auth, Realtime, Storage and finance | Untested. The Docker volume uses a storage driver that exhausted disk during image extraction. The isolated embedded PostgreSQL tests cover policy and SQL behavior with simulated authentication claims. They cannot establish Supabase Auth, Realtime or Storage behavior. |
+
+The two additive migrations add parent validation and a postponement counter. No production migration was applied. To roll back application behavior, revert the implementation commits. If the SQL is later applied, remove the hierarchy triggers before removing their function. Export newly entered links and counts before considering removal of either column. Existing data was not rewritten by these migrations.

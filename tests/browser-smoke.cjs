@@ -35,8 +35,28 @@ const session = {access_token:token,refresh_token:'fixture',token_type:'bearer',
   await page.screenshot({path:`${artifactDir}/check-in-${name}.png`,fullPage:true})
 
   if(name === 'desktop') { await page.getByRole('button',{name:'Complete Prepare the launch brief'}).click(); await page.getByRole('button',{name:'Complete Prepare the launch brief'}).waitFor({state:'detached',timeout:5000}) }
-  await page.getByRole('button',{name:'Quick add'}).click(); await page.getByLabel('Task', {exact:true}).fill('Fixture task'); await page.getByRole('button',{name:'Close',exact:true}).click()
-  console.log(name, 'automated Today and capture check seconds:', ((performance.now() - started) / 1000).toFixed(1))
+  await page.getByRole('button',{name:'Quick add'}).click()
+  const title = 'Fixture task ' + name
+  const capture = page.locator('.v2-capture')
+  await capture.getByLabel('Task', {exact:true}).fill(title)
+  await capture.getByRole('button',{name:'Save',exact:true}).click()
+  await capture.waitFor({state:'detached'})
+  const savedTasks = await fetch('http://127.0.0.1:54329/rest/v1/tasks').then(response => response.json())
+  if (savedTasks.filter(task => task.title === title).length !== 1) throw new Error('Task capture did not persist once')
+  console.log(name, 'automated check-in and saved capture seconds:', ((performance.now() - started) / 1000).toFixed(1))
+  if (name === 'desktop') {
+    for (const [kind, table] of [['expense','budget_logs'],['business','business_expenses']]) {
+      await page.getByRole('button',{name:'Quick add'}).click()
+      await capture.getByRole('button',{name:kind,exact:true}).click()
+      await capture.getByLabel('Description').fill('Fixture ' + kind)
+      await capture.getByLabel('Amount').fill('35.50')
+      await capture.getByRole('button',{name:'Save',exact:true}).click()
+      await capture.waitFor({state:'detached'})
+      const rows = await fetch('http://127.0.0.1:54329/rest/v1/' + table).then(response => response.json())
+      if (rows.filter(row => row.description === 'Fixture ' + kind && Number(row.amount) === 35.5).length !== 1) throw new Error('Missing finance fixture write: ' + table)
+    }
+    console.log('desktop PASS: one personal and one business expense saved to separate tables')
+  }
   for (const route of ['plans', 'workspace', 'budget', 'progress']) {
     await page.goto(`http://127.0.0.1:3100/${route}`, {waitUntil:'networkidle'})
     if (!page.url().endsWith('/' + route)) throw new Error('Unexpected redirect on ' + route)
