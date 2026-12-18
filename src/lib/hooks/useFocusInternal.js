@@ -121,14 +121,33 @@ export function useFocusInternal(user, initialized) {
     }
   }, [saving, user, totalSeconds, timeLeft, taskName, category])
 
-  // An interrupted session is simply left incomplete.
+  // ── Abort Session (early quit with penalty) ──
   const handleAbort = useCallback(async () => {
-    if (!confirm('End this focus session? The session will not be saved.')) return
+    if (!confirm('Abort focus session? You will lose this session\'s progress and receive a -15 XP penalty.')) return
+    setSaving(true)
     setIsActive(false)
     clearInterval(intervalRef.current)
-    setAborted(true)
-    setPhase('done')
-  }, [])
+
+    try {
+      if (user?.id) {
+        // Base focus session is 10 XP -> 150% (-1.5x) penalty = -15 XP
+        await robustAwardXP(
+          user.id,
+          -15,
+          'focus_aborted',
+          `focus_abort_${Date.now()}`,
+          `Aborted Focus Session (-15 XP, -1.5x penalty)`,
+          'discipline'
+        )
+      }
+      setAborted(true)
+      setPhase('done')
+    } catch (err) {
+      console.error('Abort error:', err)
+    } finally {
+      setSaving(false)
+    }
+  }, [user])
 
   const resetTimer = useCallback(() => {
     setPhase('setup')

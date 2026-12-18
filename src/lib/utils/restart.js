@@ -29,7 +29,8 @@ export function daysLate(due, today = getLocalDateStr()) {
 }
 
 export function isLockedPath(pathname, today = getLocalDateStr()) {
-  return false
+  if (!isRestartLockDay(today)) return false
+  return !OPEN_DURING_LOCK.some((p) => pathname === p || pathname.startsWith(`${p}/`))
 }
 
 export function daysToRestart(today = getLocalDateStr()) {

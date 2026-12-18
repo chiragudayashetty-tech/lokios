@@ -94,11 +94,14 @@ export function dueLabel(task, today) {
   return { text: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) }
 }
 
-/** XP paid on completion, independent of the deadline. */
-export function taskXp(task) {
+/** XP the task pays now (base by difficulty, −5 per overdue day, same as completeTask). */
+export function taskXp(task, today) {
   const isWeekly = task?.category === 'weekly_goal' || String(task?.description || '').includes('[Weekly Goal]')
   const base = isWeekly ? 25 : (DIFFICULTY_LEVELS[(task?.difficulty || 'MEDIUM').toUpperCase()] || DIFFICULTY_LEVELS.MEDIUM).xp
-  return { base, net: base, late: 0 }
+  const due = dueOf(task)
+  if (isWeekly || !due || due >= today) return { base, net: base, late: 0 }
+  const late = daysBetween(due, today)
+  return { base, net: Math.max(0, base - late * 5), late }
 }
 
 export function subtaskProgress(task) {

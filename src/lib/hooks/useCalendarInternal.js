@@ -19,7 +19,7 @@ async function syncToGoogle(action, event, userId) {
 export function useCalendarInternal(user, year = new Date().getFullYear(), month = new Date().getMonth()) {
   const [events, setEvents] = useState([])
   const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState(null)
+  const [initialized, setInitialized] = useState(false)
   const supabase = createClient()
 
   const fetchEvents = useCallback(async () => {
@@ -30,29 +30,28 @@ export function useCalendarInternal(user, year = new Date().getFullYear(), month
     }
 
     try {
-      setLoading(true)
-      setLoadError(null)
+      if (!initialized) setLoading(true)
 
       const startDate = new Date(year, month, 1).toISOString()
-      const endDate = new Date(year, month + 1, 1).toISOString()
+      const endDate = new Date(year, month + 1, 0, 23, 59, 59).toISOString()
 
       const { data, error } = await supabase
         .from('calendar_events')
         .select('*')
         .eq('user_id', user.id)
-        .lt('start_time', endDate)
-        .gt('end_time', startDate)
+        .gte('start_time', startDate)
+        .lte('start_time', endDate)
         .order('start_time', { ascending: true })
 
       if (error) throw error
       setEvents(data || [])
     } catch (error) {
-      setLoadError(error)
       console.error('Error fetching calendar events:', error)
     } finally {
       setLoading(false)
+      setInitialized(true)
     }
-  }, [user, year, month, supabase])
+  }, [user, year, month, initialized])
 
   useEffect(() => {
     fetchEvents()
@@ -134,5 +133,5 @@ export function useCalendarInternal(user, year = new Date().getFullYear(), month
     }
   }, [user])
 
-  return { events, loading, loadError, fetchEvents, addEvent, updateEvent, deleteEvent }
+  return { events, loading, fetchEvents, addEvent, updateEvent, deleteEvent }
 }
