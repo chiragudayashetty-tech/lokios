@@ -12,7 +12,7 @@ import { addBusinessExpense, BIZ_CATEGORIES, PAYMENT_MODES, monthSummary } from 
 import { addBudgetExpense, BUDGET_CATEGORIES, isExcludedFromDaily, getCategoryById } from '@/lib/utils/budget'
 import { habitsScheduledOn } from '@/lib/utils/xpRules'
 import { progressOf } from '@/lib/utils/missions'
-import { sleepWindow, sleepXp } from '@/lib/utils/sleep'
+import { sleepWindow } from '@/lib/utils/sleep'
 import { isVacationDay } from '@/lib/utils/vacation'
 import { isHiatusDay, HIATUS_UNTIL } from '@/lib/utils/restart'
 
@@ -117,7 +117,7 @@ export function registerTools(server, asOwner) {
     return { created: true, task: { id: task.id, title: task.title, due_date: a.due_date || null, difficulty: task.difficulty, goal_id } }
   }, write)
 
-  tool('complete_task', 'Complete task', 'Complete a task: pays its XP (difficulty, −5 per overdue day), settles time blocks, creates the next copy of a recurring task and updates mission progress — same as the app. Task = id or name.', {
+  tool('complete_task', 'Complete task', 'Complete a task: pays its XP for completion, settles time blocks, creates the next copy of a recurring task and updates mission progress — same as the app. Task = id or name.', {
     task: z.string().min(1), note: z.string().max(2000).optional(), actual_minutes: z.number().int().min(1).max(1440).optional(),
   }, async ({ task: ref, note, actual_minutes }, sb, uid) => {
     const open = must(await sb.from('tasks').select('*').eq('user_id', uid).not('status', 'in', '(completed,cancelled)'), 'tasks')
@@ -142,7 +142,7 @@ export function registerTools(server, asOwner) {
     return { completed: updated.title, xp_change: (after || 0) - (before || 0), total_xp: after, next_recurring: clone ? { id: clone.id, due_date: clone.due_date } : null, mission }
   }, write)
 
-  tool('log_sleep', 'Log sleep', 'Log the night ending on `date` (the wake-up date, default today): bedtime and wake time as HH:MM 24h, quality 1–5. Scores the night and pays or takes sleep XP like the app (re-logging a night replaces it).', {
+  tool('log_sleep', 'Log sleep', 'Log the night ending on `date` (the wake-up date, default today): bedtime and wake time as HH:MM 24h, quality 1–5. Scores the night without changing XP (re-logging a night replaces it).', {
     bedtime: hhmm, wake_time: hhmm, quality: z.number().int().min(1).max(5).default(3), date: dateArg.optional(),
   }, async ({ bedtime, wake_time, quality, date }, sb, uid) => {
     const day = date || getLocalDateStr()
@@ -151,8 +151,7 @@ export function registerTools(server, asOwner) {
     const logs = must(await sb.from('sleep_logs').select('*').eq('user_id', uid).gte('date', addDays(day, -30)), 'sleep_logs')
     const res = await saveSleepAction({ userId: uid, date: day, ...win, quality, logs })
     if (res.error) throw new Error(`sleep: ${res.error.message}`)
-    const sx = res.sleepXp || sleepXp(win)
-    return { date: day, duration_minutes: res.data.duration_minutes, score: res.data.score, xp: sx?.xp ?? 0, breakdown: sx?.parts?.map((p) => `${p.label} ${p.detail}: ${p.xp > 0 ? '+' : ''}${p.xp}`), penalty_multiplier: sx?.multiplier || 1 }
+    return { date: day, duration_minutes: res.data.duration_minutes, score: res.data.score, xp: 0 }
   }, write)
 
   tool('log_screen_time', 'Log screen time', 'Log a day\'s iPhone screen time (replaces that day\'s entry), usually read from a Screen Time screenshot the owner sends. Map apps to categories in minutes: social (Instagram, Snapchat, X, Facebook, Reddit), video (YouTube, Netflix, Hotstar, Prime), messaging (WhatsApp, Messages, Telegram), productivity (Notion, Docs, Mail, editing apps, ChatGPT/Claude), games, other. Pays or costs screen-time XP like the app. If the screenshot is "Today" and the day is not over, say so to the owner.', {

@@ -7,11 +7,7 @@ import './game.css'
 import './app-features.css'
 import './round2.css'
 import './tailwind.css'
-import { Inter, Plus_Jakarta_Sans } from 'next/font/google'
-
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' })
-const jakarta = Plus_Jakarta_Sans({ subsets: ['latin'], weight: ['500', '600', '700', '800'], variable: '--font-jakarta', display: 'swap' })
-
+import './lokios-v2.css'
 export const metadata = {
   title: 'ChiragOS',
   description: 'A private operating system for focus, execution, and discipline.',
@@ -45,7 +41,7 @@ import { THEME_BOOT_SCRIPT } from '@/lib/theme/userTheme'
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className={`${inter.variable} ${jakarta.variable}`} data-season={ACTIVE_SEASON || undefined} suppressHydrationWarning>
+    <html lang="en" data-season={ACTIVE_SEASON || undefined} suppressHydrationWarning>
       <body>
         <Script id="theme-boot" strategy="beforeInteractive">{THEME_BOOT_SCRIPT}</Script>
         <ErrorBoundary>

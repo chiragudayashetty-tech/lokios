@@ -25,27 +25,20 @@ import AchievementService from '@/components/achievements/AchievementService'
 import { calculateLevel, getRankForXp } from '@/lib/utils/xp'
 import { SAGA_TITLES } from '@/lib/constants'
 import { celebrateAt } from '@/lib/utils/celebrate'
+import QuickCapture from '@/components/v2/QuickCapture'
 
 const NAV_ITEMS = [
-  { href: '/dashboard', icon: Home, label: 'Home', group: 'Plan' },
-  { href: '/today', icon: Sun, label: 'Today', group: 'Plan' },
-  { href: '/quests', icon: Crosshair, label: 'Focus', group: 'Plan' },
-  { href: '/tasks', icon: CheckSquare, label: 'Tasks', group: 'Plan' },
-  { href: '/goals', icon: Target, label: 'Goals', group: 'Plan' },
-  { href: '/work', icon: Briefcase, label: 'Work log', group: 'Build' },
-  { href: '/speaking', icon: Mic, label: 'Speaking', group: 'Build' },
-  { href: '/budget', icon: Wallet, label: 'Budget', group: 'Build' },
-  { href: '/business', icon: Building2, label: 'Business', group: 'Build' },
-  { href: '/journal', icon: BookOpen, label: 'Journal', group: 'Reflect' },
-  { href: '/portfolio-log', icon: Award, label: 'Portfolio', group: 'Reflect' },
-  { href: '/screen-time', icon: Monitor, label: 'Screen time', group: 'Reflect' },
-  { href: '/xp', icon: Trophy, label: 'Progress', group: 'Reflect' },
-  { href: '/profile', icon: User, label: 'Profile', group: 'Account' },
-  { href: '/settings', icon: Settings, label: 'Settings', group: 'Account' }
+  { href: '/today', icon: Sun, label: 'Today', group: 'Navigate' },
+  { href: '/plans', icon: Target, label: 'Plans', group: 'Navigate' },
+  { href: '/workspace', icon: BookOpen, label: 'Workspace', group: 'Navigate' },
+  { href: '/budget', icon: Wallet, label: 'Finance', group: 'Navigate' },
+  { href: '/progress', icon: Trophy, label: 'Progress', group: 'Navigate' },
+  { href: '/settings', icon: Settings, label: 'Settings', group: 'More' },
+  { href: '/profile', icon: User, label: 'Profile', group: 'More' },
+  { href: '/dashboard', icon: Home, label: 'Previous home', group: 'More' },
 ]
-const NAV_GROUPS = ['Plan', 'Build', 'Reflect', 'Account']
-const DOCK_HREFS = ['/dashboard', '/today', '/tasks', '/goals']
-const DOCK_ITEMS = DOCK_HREFS.map(href => NAV_ITEMS.find(item => item.href === href))
+const NAV_GROUPS = ['Navigate', 'More']
+const DOCK_ITEMS = NAV_ITEMS.filter(item => item.group === 'Navigate')
 
 const pillSpring = { type: 'spring', stiffness: 520, damping: 38 }
 
@@ -345,6 +338,7 @@ function AppShellFrame({ children }) {
         </nav>
 
         <div className="sidebar-footer">
+          {profile && <Link href="/progress" className="v2-nav-xp">{totalXp.toLocaleString()} XP</Link>}
           <div className="sidebar-user">
             <Shield size={24} color={rankColor} opacity={0.8} />
             <div className="flex-col">
@@ -376,7 +370,7 @@ function AppShellFrame({ children }) {
 
       {/* Main Content Area */}
       <main className="main-content" ref={mainRef}>
-        <CharacterCapsuleHUD profile={profile} dailyMomentum={dailyMomentum} />
+
         {/* Opacity-only fade: a transform here would trap position:fixed modals inside pages */}
         <motion.div
           key={pathname}
@@ -394,13 +388,14 @@ function AppShellFrame({ children }) {
         onClose={() => setExportModalOpen(false)}
       />
       <XPToastStack events={feedbackEvents} onDismiss={dismissFeedback} />
-      <GameOverlays />
-      <MissionOverlays />
-      <AchievementService />
-      <WeeklyScorecard />
-      <AppServices />
-      <LevelUpCelebration level={level} rankTitle={SAGA_TITLES[rank.code] || rank.name} />
 
+
+      <AchievementService />
+
+      <AppServices />
+
+
+      <QuickCapture />
       {/* Mobile floating dock */}
       <nav className="mobile-nav" aria-label="Primary">
         {DOCK_ITEMS.map((item) => {
@@ -414,18 +409,6 @@ function AppShellFrame({ children }) {
             </Link>
           )
         })}
-        <button
-          type="button"
-          className={`mobile-dock-item ${mobileMenuOpen ? 'is-active' : ''}`}
-          onClick={() => setMobileMenuOpen(open => !open)}
-          aria-expanded={mobileMenuOpen}
-        >
-          {mobileMenuOpen && <motion.span layoutId="dock-active-pill" className="mobile-dock-pill" transition={pillSpring} />}
-          <motion.span animate={{ rotate: mobileMenuOpen ? 90 : 0 }} transition={{ type: 'spring', stiffness: 400, damping: 20 }} style={{ display: 'flex' }}>
-            {mobileMenuOpen ? <X size={19} strokeWidth={2.3} /> : <Menu size={19} strokeWidth={1.8} />}
-          </motion.span>
-          <span>{mobileMenuOpen ? 'Close' : 'More'}</span>
-        </button>
       </nav>
     </div>
   )

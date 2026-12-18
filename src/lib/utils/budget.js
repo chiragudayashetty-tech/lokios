@@ -270,7 +270,8 @@ export async function addBudgetExpense(userId, expense) {
           ? `${fallbackEntry.description} [INCLUDE_DAILY]` 
           : '[INCLUDE_DAILY]'
       }
-      await supabase.from('budget_logs').insert(fallbackEntry)
+      const { error: fallbackError } = await supabase.from('budget_logs').insert(fallbackEntry)
+      if (fallbackError) throw fallbackError
     }
   } catch (e) {
     // Network failure: keep it locally and retry when back online
