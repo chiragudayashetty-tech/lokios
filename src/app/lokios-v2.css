@@ -74,3 +74,6 @@
   .v2-daily-progress progress::-webkit-progress-value,
   .v2-plan progress::-webkit-progress-value { transition:none; }
 }
+.v2-period-form { display:grid; gap:10px; padding:8px 0 16px; max-width:38rem; }
+.v2-period-form textarea { display:block; width:100%; padding:10px; border:1px solid #657380; border-radius:10px; background:transparent; color:inherit; font-size:16px; }
+.v2-period-form button { justify-self:start; }
