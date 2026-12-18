@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useEditor, EditorContent } from '@tiptap/react'
 import { TableKit } from '@tiptap/extension-table'
+import ParentPicker from '@/components/v2/ParentPicker'
+import { documentText, parentOptions } from '@/lib/intelligence/hierarchy.mjs'
 import DocumentAttachments from '@/components/v2/DocumentAttachments'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
@@ -104,10 +106,17 @@ export default function WorkspacePage() {
     if (error) setError(error.message)
     else updateLocal(data)
   }
+  async function moveDocument(doc, parentId) {
+    const { data, error } = await createClient().from('workspace_documents')
+      .update({ parent_id: parentId, version: doc.version + 1, updated_at: new Date().toISOString() })
+      .eq('id', doc.id).eq('user_id', user.id).eq('version', doc.version).select().maybeSingle()
+    if (error || !data) throw new Error(error?.message || 'This page changed elsewhere. Reload and try again.')
+    updateLocal(data)
+  }
   if(selected) return <DocumentEditor key={selected.id} doc={selected} userId={user.id} onSaved={updateLocal} onClose={() => setSelected(null)}/>
-  const visible = docs.filter(d => Boolean(d.archived_at) === showTrash && `${d.title} ${JSON.stringify(d.content)}`.toLowerCase().includes(query.toLowerCase())).sort((a, b) => Number(!!b.is_favorite) - Number(!!a.is_favorite))
+  const visible = docs.filter(d => Boolean(d.archived_at) === showTrash && `${d.title} ${documentText(d.content)}`.toLowerCase().includes(query.toLowerCase())).sort((a, b) => Number(!!b.is_favorite) - Number(!!a.is_favorite))
   return <div className="v2-page"><header className="v2-page-head"><h1>Workspace</h1></header><div className="v2-row"><input aria-label="Search pages" placeholder="Search pages" value={query} onChange={e => setQuery(e.target.value)}/><button className="v2-primary" onClick={() => create()}>New page</button></div><details className="v2-chooser"><summary>Templates</summary><button className="v2-link-button" onClick={() => create(null, true)}>Meeting notes</button></details><div className="v2-work-links"><Link href="/tasks">Tasks →</Link><Link href="/brain-dump">Ideas →</Link><Link href="/work">Work log →</Link><Link href="/business">Business finance →</Link><Link href="/settings">Settings →</Link><Link href="/profile">Profile →</Link></div>{projects.length > 0 && <details className="v2-chooser"><summary>Projects</summary><ul className="v2-milestones">{projects.map(project => <li key={project.id}>
     <Link href={`/goals/${project.id}`}>{project.title}</Link>
     <progress aria-label={`Progress for ${project.title}`} max={100} value={progressOf(project, milestones, tasks)} />
-  </li>)}</ul></details>}<div className="v2-row"><h2>{showTrash ? 'Archive' : 'Pages'}</h2><button className="v2-link-button" onClick={() => setShowTrash(!showTrash)}>{showTrash ? 'Back to pages' : 'Archive'}</button></div>{loading ? <p>Loading pages…</p> : error ? <p role="alert">Could not load workspace: {error}. The workspace migration may need to be applied in a test database.</p> : !visible.length ? <div className="v2-empty">{showTrash ? 'No archived pages.' : 'Create a page to get started.'}</div> : <div className="v2-list">{visible.map(d => <div className="v2-item" key={d.id}><button className="v2-doc-link" onClick={() => setSelected(d)}>{d.parent_id && (docs.find(parent => parent.id === d.parent_id)?.title || 'Parent') + ' / '}{d.title}</button>{!showTrash && <button className="v2-link-button" aria-label={d.is_favorite ? 'Remove favorite' : 'Favorite'} aria-pressed={!!d.is_favorite} onClick={() => favorite(d)}>{d.is_favorite ? '★' : '☆'}</button>}{!showTrash && <button className="v2-link-button" onClick={() => create(d.id)}>Add child</button>}<button className="v2-link-button" onClick={() => archive(d,showTrash)}>{showTrash ? 'Restore' : 'Archive'}</button></div>)}</div>}</div>
+  </li>)}</ul></details>}<div className="v2-row"><h2>{showTrash ? 'Archive' : 'Pages'}</h2><button className="v2-link-button" onClick={() => setShowTrash(!showTrash)}>{showTrash ? 'Back to pages' : 'Archive'}</button></div>{loading ? <p>Loading pages…</p> : error ? <p role="alert">Could not load workspace: {error}. The workspace migration may need to be applied in a test database.</p> : !visible.length ? <div className="v2-empty">{showTrash ? 'No archived pages.' : 'Create a page to get started.'}</div> : <div className="v2-list">{visible.map(d => <div key={d.id}><div className="v2-item"><button className="v2-doc-link" onClick={() => setSelected(d)}>{d.parent_id && (docs.find(parent => parent.id === d.parent_id)?.title || 'Parent') + ' / '}{d.title}</button>{!showTrash && <button className="v2-link-button" aria-label={d.is_favorite ? 'Remove favorite' : 'Favorite'} aria-pressed={!!d.is_favorite} onClick={() => favorite(d)}>{d.is_favorite ? '★' : '☆'}</button>}{!showTrash && <button className="v2-link-button" onClick={() => create(d.id)}>Add child</button>}<button className="v2-link-button" onClick={() => archive(d,showTrash)}>{showTrash ? 'Restore' : 'Archive'}</button></div>{!showTrash && <ParentPicker key={d.parent_id || 'root'} label="Move page" record={d} parentKey="parent_id" options={parentOptions(docs, d.id, 'parent_id').filter(parent => !parent.archived_at)} onSave={parent => moveDocument(d, parent)} />}</div>)}</div>}</div>
 }
