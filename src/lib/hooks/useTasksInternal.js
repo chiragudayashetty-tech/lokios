@@ -302,15 +302,29 @@ export function useTasksInternal(user) {
       const tomorrowDate = new Date(Date.UTC(tY, tM - 1, tD + 1))
       const nextDueStr = tomorrowDate.toISOString().split('T')[0]
 
-      const previousCount = task.postponement_count
-      const changed = task.due_date?.slice(0, 10) !== nextDueStr
-      let query = supabase.from('tasks')
-        .update({ due_date: nextDueStr, ...(changed && Number.isInteger(previousCount) ? { postponement_count: previousCount + 1 } : {}) })
+      const { data: updated, error } = await supabase
+        .from('tasks')
+        .update({ due_date: nextDueStr })
         .eq('id', id)
         .eq('user_id', user.id)
-      if (Number.isInteger(previousCount)) query = query.eq('postponement_count', previousCount)
-      const { data: updated, error } = await query.select().single()
+        .select()
+        .single()
+
       if (error) throw error
+
+      // Procrastination XP penalty: -penalty deducted when pushed past scheduled date
+      const diffKey = (task.difficulty || 'MEDIUM').toUpperCase()
+      const difficultyData = DIFFICULTY_LEVELS[diffKey] || DIFFICULTY_LEVELS.MEDIUM
+      const penaltyAmount = difficultyData.penalty || (diffKey === 'EASY' ? 5 : diffKey === 'MEDIUM' ? 10 : diffKey === 'HARD' ? 25 : 50)
+
+      await robustAwardXP(
+        user.id,
+        -penaltyAmount,
+        'task_pushed',
+        id,
+        `Procrastination: Pushed ${task.title} to tomorrow (-${penaltyAmount} XP)`,
+        toStatCat(task.category)
+      )
 
       setTasks((prev) => prev.map((t) => (t.id === id ? updated : t)))
       return updated

@@ -30,11 +30,14 @@ export async function claimVacation(date, level, userId) {
   const today = getLocalDateStr()
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) throw new Error('Pick a date')
   if (date < today) throw new Error('Past days cannot become vacation days')
+  if (date > addDays(today, VACATION.maxAheadDays)) throw new Error(`Book at most ${VACATION.maxAheadDays} days ahead`)
   if (isVacationDay(date)) throw new Error('Already a vacation day')
+  if (vacationStatus(level).available < 1) throw new Error(`No vacation days in the bank — next one at level ${vacationStatus(level).nextAtLevel}`)
   return saveSettings({ vacationDays: [...vacationDays(), date].sort() }, userId)
 }
 
 /** Only a future booking can be returned to the bank; once the day starts it is spent. */
 export async function cancelVacation(date, userId) {
+  if (date <= getLocalDateStr()) throw new Error('A vacation day that has started cannot be returned')
   return saveSettings({ vacationDays: vacationDays().filter((d) => d !== date) }, userId)
 }

@@ -89,7 +89,7 @@ function FailForm({ task, onClose, onSubmit }) {
         <button type="button" className="sheet-close" onClick={onClose} aria-label="Close"><X size={18} /></button>
       </div>
       <p className="tm-task">{task?.title}</p>
-      <p className="tm-sub">This marks the task as failed without an XP penalty.</p>
+      <p className="tm-sub">An XP penalty applies, based on priority and days late.</p>
       <label className="td-label" htmlFor="tm-reason">Why did it fail? (optional)</label>
       <textarea id="tm-reason" className="textarea" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Blockers, distractions, missing pieces…" autoFocus />
       <div className="tm-actions is-row">
