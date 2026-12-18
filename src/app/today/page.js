@@ -8,7 +8,7 @@ import { useOS, useOSSlice } from '@/lib/context/OSContext'
 import { getLocalDateStr } from '@/lib/utils/dates'
 
 import DailyCheckIn from '@/components/v2/DailyCheckIn'
-import { rankTasks, planCapacity, preferences, scheduleAroundCalendar } from '@/lib/intelligence/engine.mjs'
+import { rankTasks, planCapacity, preferences, recurringBatches, scheduleAroundCalendar } from '@/lib/intelligence/engine.mjs'
 import { calculateLevel } from '@/lib/utils/xp'
 
 export default function TodayPage() {
@@ -35,6 +35,8 @@ export default function TodayPage() {
   const schedule = windowStart && windowEnd && !calendarLoading && windowStart < windowEnd
     ? scheduleAroundCalendar(ranked, events, Math.max(scheduleNow, windowStart.getTime()), windowEnd, intelligence.bufferPercent)
     : null
+  const batches = recurringBatches(ranked)
+  const blocker = ranked.find(({task}) => task.postponement_count >= 3 && !intelligence.dismissedBlockers?.[task.id])?.task
   const suggested = intelligence.automatic ? ranked.map(item => item.task) : available
   const priorities = (selectedTasks.length ? selectedTasks : suggested).slice(0,3)
   const scheduled = habits.filter(h => !h.frequency_days || h.frequency_days.includes(new Date().getDay()))
@@ -72,6 +74,8 @@ export default function TodayPage() {
       <ul>{ranked.filter(item => priorities.some(task => task.id === item.task.id)).map(({ task, reasons, effort }) =>
         <li key={task.id}><strong>{task.title}</strong> · {reasons.join(' · ') || 'Open task'}{effort.minutes && ` · ${effort.minutes} min (${effort.confidence})`}{effort.count > 0 && ` · ${effort.count} recorded comparisons`}</li>
       )}</ul>
+      {batches.length > 0 && <ul aria-label="Recurring tasks that could be batched">{batches.map(([category, group]) => <li key={category}>Batch {group.map(({ task }) => task.title).join(', ')}</li>)}</ul>}
+      {blocker && <p>{blocker.title} has been postponed {blocker.postponement_count} times. Consider a smaller next step or a dedicated block. <button type="button" className="v2-link-button" onClick={() => saveSettings({ intelligence: { ...settings.intelligence, dismissedBlockers: { ...intelligence.dismissedBlockers, [blocker.id]: true } } }, user?.id)}>Dismiss</button></p>}
       {schedule && <><p>{schedule.capacity} available minutes after calendar commitments and buffer.</p>
         <ol>{schedule.blocks.slice(0, 3).map(({ item, start, end }) => <li key={item.task.id}>
           {new Date(start).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})}–{new Date(end).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})} · {item.task.title}

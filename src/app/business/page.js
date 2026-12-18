@@ -1,5 +1,6 @@
 'use client'
 
+import BusinessTargets from '@/components/v2/BusinessTargets'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Building2, ChevronLeft, ChevronRight, Download, Trash2, Plus, ExternalLink } from 'lucide-react'
 import AppShell from '@/components/layout/AppShell'
@@ -101,6 +102,7 @@ export default function BusinessExpensesPage() {
             <p className="page-subtitle">Business spend — kept apart from your personal budget.</p>
           </div>
         </header>
+        <BusinessTargets userId={user?.id} month={month} today={getLocalDateStr()} />
 
         {state.missing ? <SchemaHint feature="Business expenses" file={MIGRATION} /> : <AddForm userId={user?.id} onSaved={load} />}
 

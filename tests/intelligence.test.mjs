@@ -51,3 +51,28 @@ test('calendar suggestions use gaps, merge overlaps and reserve buffer', async (
   assert.equal(result.blocks[1].start, '2027-01-05T11:30:00.000Z')
   assert.equal(result.overflow.length, 1)
 })
+
+test('reports count only in-window completions and measured estimation error', async () => {
+  const { summarizeWork } = await import('../src/lib/intelligence/engine.mjs')
+  const result = summarizeWork([
+    { status: 'completed', completed_at: '2027-01-05T12:00Z', estimate_minutes: 60, actual_minutes: 40 },
+    { status: 'completed', completed_at: '2027-01-05T13:00Z', estimate_minutes: 30 },
+    { status: 'completed', completed_at: '2027-02-01T13:00Z', estimate_minutes: 30, actual_minutes: 15 },
+  ], '2027-01-01', '2027-01-31')
+  assert.equal(result.completed.length, 2)
+  assert.equal(result.measured, 1)
+  assert.equal(result.meanError, 20)
+})
+
+test('business projections preserve unknown pace and effort', async () => {
+  const { projectTarget } = await import('../src/lib/intelligence/engine.mjs')
+  assert.deepEqual(projectTarget(10, 4, 3, 30), { remaining: 6, requiredPerDay: 2, workloadMinutes: 180 })
+  assert.deepEqual(projectTarget(10, 4, 0, 0), { remaining: 6, requiredPerDay: null, workloadMinutes: null })
+})
+
+test('parent selection excludes descendants and search includes marked text', async () => {
+  const { parentOptions, documentText } = await import('../src/lib/intelligence/hierarchy.mjs')
+  const records = [{id:'a'}, {id:'b',parent_id:'a'}, {id:'c',parent_id:'b'}, {id:'d'}]
+  assert.deepEqual(parentOptions(records, 'a', 'parent_id').map(record => record.id), ['d'])
+  assert.equal(documentText({type:'paragraph',content:[{text:'Loki'}, {text:'OS',marks:[{type:'bold'}]}]}), 'LokiOS')
+})

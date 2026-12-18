@@ -102,3 +102,34 @@ export function scheduleAroundCalendar(ranked, events, start, end, bufferPercent
   }
   return { capacity, blocks, overflow, unknown }
 }
+
+export function recurringBatches(items) {
+  const groups = new Map()
+  for (const item of items) {
+    const { task } = item
+    if (task.type !== 'recurring' || !task.category || classifyDeadline(task) === 'fixed') continue
+    const key = task.category
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(item)
+  }
+  return [...groups].filter(([, group]) => group.length > 1)
+}
+
+export function summarizeWork(tasks, start, end) {
+  const completed = tasks.filter(task => {
+    const date = task.completed_at?.slice(0, 10)
+    return task.status === 'completed' && date && date >= start && date <= end
+  })
+  const measured = completed.filter(task => task.actual_minutes > 0 && task.estimate_minutes > 0)
+  const error = measured.reduce((sum, task) => sum + Math.abs(task.actual_minutes - task.estimate_minutes), 0)
+  return { completed, measured: measured.length, meanError: measured.length ? Math.round(error / measured.length) : null }
+}
+
+export function projectTarget(target, actual, daysLeft, minutesPerUnit) {
+  const remaining = Math.max(0, target - actual)
+  return {
+    remaining,
+    requiredPerDay: daysLeft > 0 ? remaining / daysLeft : null,
+    workloadMinutes: minutesPerUnit > 0 ? remaining * minutesPerUnit : null,
+  }
+}
