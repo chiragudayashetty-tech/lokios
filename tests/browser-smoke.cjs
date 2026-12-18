@@ -9,6 +9,7 @@ const session = {access_token:token,refresh_token:'fixture',token_type:'bearer',
 ;(async () => {
  const browser = await chromium.launch({headless:true,executablePath:'/usr/bin/chromium',args:['--no-sandbox']})
  for (const [name,width,height] of [['mobile-360',360,800],['mobile-390',390,844],['mobile-430',430,932],['desktop',1440,900]]) {
+  if (process.env.LOKIOS_INACTIVITY_ONLY) continue
   if (process.env.LOKIOS_VIEWPORT && name !== process.env.LOKIOS_VIEWPORT) continue
   const context = await browser.newContext({viewport:{width,height}, reducedMotion: width === 360 ? 'reduce' : 'no-preference'})
   await context.addCookies([{name:'sb-127-auth-token', value:'base64-'+enc(session), domain:'127.0.0.1',path:'/'}])
@@ -78,6 +79,32 @@ const session = {access_token:token,refresh_token:'fixture',token_type:'bearer',
   await page.screenshot({path:`${artifactDir}/editor-${name}.png`,fullPage:true})
   await page.getByRole('button',{name:'All pages'}).click(); await page.getByText('Project notes').click(); if (!(await page.locator('.tiptap').innerText()).includes('Edited fixture document')) throw new Error('Document did not persist')
   console.log(name, 'PASS: five destinations, three priorities, no Today overflow, capture opens, editor saves and reloads')
+  await context.close()
+ }
+ for (const [days, date] of [[7, '2027-01-12'], [30, '2027-02-04']]) {
+  const context = await browser.newContext({viewport:{width:390,height:844}})
+  await context.addCookies([{name:'sb-127-auth-token', value:'base64-'+enc(session), domain:'127.0.0.1',path:'/'}])
+  await context.addInitScript(({user,date}) => {
+    localStorage.setItem('lokios_cached_user',JSON.stringify(user))
+    const NativeDate = Date
+    class TestDate extends NativeDate {
+      constructor(...args) { super(...(args.length ? args : [date+'T12:00:00Z'])) }
+      static now() { return NativeDate.parse(date+'T12:00:00Z') }
+    }
+    window.Date = TestDate
+  }, {user,date})
+  const page = await context.newPage()
+  const penaltyWrites = []
+  page.on('request', request => {
+    if (request.method() === 'GET') return
+    if (/\/rest\/v1\/(habit_logs|xp_history|rpc\/(award_xp|revoke_xp))/.test(request.url())) penaltyWrites.push(request.url())
+  })
+  await page.goto('http://127.0.0.1:3100/today', {waitUntil:'networkidle'})
+  await page.getByRole('button',{name:'Complete Review the project plan'}).waitFor()
+  await page.getByText('Daily check-in').waitFor()
+  if (await page.locator('.v2-checkin-grid').count()) throw new Error('Check-in opened on return')
+  if (penaltyWrites.length) throw new Error('Unexpected tracking or XP writes after inactivity')
+  console.log(`PASS: ${days}-day simulated return leaves check-in closed, shows overdue work, and makes no tracking or XP writes`)
   await context.close()
  }
  await browser.close()
