@@ -8,8 +8,6 @@ import { readMomentum } from '@/lib/utils/momentumScore'
 
 // Header pill shows the dashboard's momentum score (one engine); XP history only fills the sparkline.
 const withScore = (m) => { const s = readMomentum(); return s ? { ...m, state: s.label, color: s.color, score: s.score } : m }
-import { backfillRecentScreenTimeXP } from '@/lib/utils/screenTimeXP'
-import { cleanupLegacyXP, cleanupRetiredGamesXP } from '@/lib/utils/xpCleanup'
 
 export function useXPInternal(user) {
   const supabase = createClient()
@@ -17,25 +15,11 @@ export function useXPInternal(user) {
   const [feedbackEvents, setFeedbackEvents] = useState([])
   const recentToasts = useRef(new Map())
   const seenEventIds = useRef(new Set())
-  const hasBackfilledScreenTime = useRef(false)
 
   const fetchMomentum = useCallback(async () => {
     if (!user) {
       setDailyMomentum(calculateDailyMomentum())
       return
-    }
-
-    // Automatically ensure recent screen time logs have their XP recorded
-    if (!hasBackfilledScreenTime.current) {
-      hasBackfilledScreenTime.current = true
-      try {
-        await backfillRecentScreenTimeXP(user.id)
-      } catch (e) {
-        console.warn('Screen time XP backfill skipped:', e)
-      }
-      // One-time: take back XP the current rules wouldn't have paid (runs once per account)
-      await cleanupLegacyXP(user.id)
-      await cleanupRetiredGamesXP(user.id)
     }
 
     // Local midnight six days ago (a "YYYY-MM-DDT00:00Z" string would be UTC midnight)

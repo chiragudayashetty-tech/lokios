@@ -2,17 +2,10 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { robustAwardXP, robustRemoveXP } from '@/lib/utils/xpFallback'
-import { escalatingPenalty, penaltyLabel, AUTOFAIL_BACKFILL_DAYS } from '@/lib/utils/xpRules'
-import { isVacationDay } from '@/lib/utils/vacation'
-import { isHiatusDay } from '@/lib/utils/restart'
 import { getLocalDateStr } from '@/lib/utils/dates'
-import { applyHabitStatus, getConsecutiveMisses } from '@/lib/actions/habitStatus'
-import { calculateAndUpdateStreak } from '@/lib/utils/streakCalc'
+import { applyHabitStatus } from '@/lib/actions/habitStatus'
 import { enqueue, isOffline, registerOfflineHandler } from '@/lib/utils/offlineQueue'
 
-// Penalty escalation lives in lib/utils/xpRules (x1, x1.5, capped at x2)
-const getEscalatingPenalty = escalatingPenalty
 
 export function useHabitsInternal(user) {
   const [allHabits, setAllHabits] = useState([])
@@ -21,7 +14,6 @@ export function useHabitsInternal(user) {
   const [error, setError] = useState(null)
   const [initialized, setInitialized] = useState(false)
   const processingRef = useRef(new Set())
-  const autoFailRanRef = useRef(false)
   const supabase = createClient()
 
   const todayStr = getLocalDateStr()
@@ -80,17 +72,6 @@ export function useHabitsInternal(user) {
 
       const realLogs = logsRes.data || []
       const fetchedHabits = habitsRes.data || []
-
-      // Sleep is scored from the sleep log now (7–9 h, before 12, up before 9:30) — retire the
-      // old "Sleep Routine" habit so it stops counting in habits, streaks and Focus. History stays.
-      for (const h of fetchedHabits) {
-        if (h.is_active !== false && /sleep\s*routine/i.test(h.title || '')) {
-          h.is_active = false
-          h.stopped_at = h.stopped_at || new Date().toISOString()
-          supabase.from('habits').update({ is_active: false, stopped_at: h.stopped_at }).eq('id', h.id).eq('user_id', user.id)
-            .then(({ error }) => { if (error) supabase.from('habits').update({ is_active: false }).eq('id', h.id).eq('user_id', user.id) })
-        }
-      }
 
       // Read local custom order map
       const savedOrderMap = new Map()
@@ -503,105 +484,7 @@ export function useHabitsInternal(user) {
     }
   }, [habits, allHabits, user])
 
-  // Auto-fail untouched habits
-  useEffect(() => {
-    if (!initialized || !user || habits.length === 0 || autoFailRanRef.current) return
-    
-    const runAutoFail = async () => {
-      if (localStorage.getItem('daily_ops_autofail_ran_today') === todayStr) {
-        autoFailRanRef.current = true
-        return
-      }
-      
-      const storedResetDate = localStorage.getItem('last_reset_date')
-      // Default to June 29th, 2026 so users returning at the end of June aren't retroactively penalized for the whole month
-      const RESET_DATE = storedResetDate ? new Date(storedResetDate) : new Date('2026-06-29T00:00:00Z')
-      const now = new Date()
-      const yesterday = new Date(now)
-      yesterday.setDate(yesterday.getDate() - 1)
-      
-      // Only look back AUTOFAIL_BACKFILL_DAYS so a break can't trigger weeks of penalties at once
-      const thirtyDaysAgo = new Date(now)
-      thirtyDaysAgo.setDate(now.getDate() - AUTOFAIL_BACKFILL_DAYS)
-
-      let globalStartDate = Math.max(RESET_DATE.getTime(), thirtyDaysAgo.getTime())
-      for (const h of habits) {
-        const hc = new Date(h.created_at).getTime()
-        if (hc < globalStartDate) globalStartDate = hc // Wait, we actually want the oldest possible start date across all habits, bounded by 30 days ago.
-      }
-      globalStartDate = Math.max(globalStartDate, thirtyDaysAgo.getTime(), RESET_DATE.getTime())
-      
-      const { data: recentLogs } = await supabase
-        .from('habit_logs')
-        .select('habit_id, date')
-        .eq('user_id', user.id)
-        .gte('date', getLocalDateStr(new Date(globalStartDate)))
-
-      const logMap = new Set((recentLogs || []).map(l => `${l.habit_id}_${l.date}`))
-      
-      let createdAny = false
-      let newVirtualLogs = []
-      let dbInsertPayloads = []
-      
-      for (const h of habits) {
-        const habitCreatedDate = new Date(h.created_at)
-        let startDate = new Date(Math.max(RESET_DATE.getTime(), habitCreatedDate.getTime(), thirtyDaysAgo.getTime()))
-        
-        for (let d = new Date(startDate); ; d.setDate(d.getDate() + 1)) {
-          const dateStr = getLocalDateStr(d)
-          if (dateStr >= todayStr) break // NEVER auto-fail today or future dates!
-          if (isHiatusDay() || isVacationDay(dateStr)) continue // vacation: nothing is failed
-          
-          const dayOfWeek = d.getDay()
-          const freqDays = h.frequency_days || [0, 1, 2, 3, 4, 5, 6]
-          
-          // Skip auto-fail if today is not a scheduled day for this habit
-          if (!freqDays.includes(dayOfWeek)) continue;
-
-          if (!logMap.has(`${h.id}_${dateStr}`)) {
-            const procKey = `${h.id}_${dateStr}_autofail`
-            if (!processingRef.current.has(procKey)) {
-              processingRef.current.add(procKey)
-              
-              const baseXP = h.xp_per_completion ? Math.max(5, parseInt(h.xp_per_completion, 10)) : 25
-              const priorMisses = getConsecutiveMisses(h.id, dateStr, recentLogs, h)
-              const { missStreak, multiplier, penaltyMagnitude } = getEscalatingPenalty(baseXP, priorMisses)
-              const penaltyXP = -penaltyMagnitude
-              const reason = penaltyLabel(h.title, { missStreak, multiplier, penaltyMagnitude })
-
-              const stableSourceId = `habit_${h.id}_${dateStr}`
-              const createdAt = `${dateStr}T12:00:00.000Z`
-              await robustAwardXP(user.id, penaltyXP, 'habit_failed', stableSourceId, reason, h.stat_category || 'discipline', createdAt)
-              
-              newVirtualLogs.push({ id: stableSourceId, habit_id: h.id, date: dateStr, status: 'failed' })
-              dbInsertPayloads.push({ user_id: user.id, habit_id: h.id, date: dateStr, status: 'failed' })
-              createdAny = true
-            }
-          }
-        }
-      }
-      
-      if (dbInsertPayloads.length > 0) {
-        await supabase.from('habit_logs').upsert(dbInsertPayloads, { onConflict: 'habit_id,date' })
-      }
-      
-      if (newVirtualLogs.length > 0) {
-        setMonthLogs(prev => {
-          const newKeys = new Set(newVirtualLogs.map(l => `${l.habit_id}_${l.date}`))
-          const filtered = prev.filter(l => !newKeys.has(`${l.habit_id}_${l.date}`))
-          return [...filtered, ...newVirtualLogs]
-        })
-      }
-      
-      if (createdAny) {
-        try { await calculateAndUpdateStreak(user.id) } catch (e) { console.error('Streak update failed:', e) }
-      }
-      localStorage.setItem('daily_ops_autofail_ran_today', todayStr)
-      autoFailRanRef.current = true
-    }
-    
-    runAutoFail()
-  }, [initialized, user, habits, todayStr]) // Omitted monthLogs from deps to prevent loop
+  // Unlogged days remain unknown; returning after a break does not create logs.
 
   return {
     habits,

@@ -117,7 +117,7 @@ export function registerTools(server, asOwner) {
     return { created: true, task: { id: task.id, title: task.title, due_date: a.due_date || null, difficulty: task.difficulty, goal_id } }
   }, write)
 
-  tool('complete_task', 'Complete task', 'Complete a task: pays its XP (difficulty, −5 per overdue day), settles time blocks, creates the next copy of a recurring task and updates mission progress — same as the app. Task = id or name.', {
+  tool('complete_task', 'Complete task', 'Complete a task: pays its XP for completion, settles time blocks, creates the next copy of a recurring task and updates mission progress — same as the app. Task = id or name.', {
     task: z.string().min(1), note: z.string().max(2000).optional(), actual_minutes: z.number().int().min(1).max(1440).optional(),
   }, async ({ task: ref, note, actual_minutes }, sb, uid) => {
     const open = must(await sb.from('tasks').select('*').eq('user_id', uid).not('status', 'in', '(completed,cancelled)'), 'tasks')

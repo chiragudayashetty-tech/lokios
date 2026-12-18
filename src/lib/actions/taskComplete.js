@@ -1,7 +1,6 @@
-// Completing a task: the row, its XP (difficulty minus 5 XP per overdue day),
+// Completing a task: the row, its XP,
 // time-block rewards, a proof-of-work log and the next copy of a recurring task.
 // Shared by the app (useTasksInternal) and the Claude connector (/api/mcp).
-import { daysLate } from '@/lib/utils/restart'
 import { createClient } from '@/lib/supabase/client'
 import { getLocalDateStr } from '@/lib/utils/dates'
 import { robustAwardXP } from '@/lib/utils/xpFallback'
@@ -55,28 +54,12 @@ export async function completeTaskAction({ userId, task, proofUrl = null, comple
     }
   }
 
-  // Dynamic XP Calculation based on Difficulty and Overdue Days (-5 XP per day past deadline)
+  // Completion earns the same credit regardless of the due date.
   const isWeeklyGoal = task?.category === 'weekly_goal' || (task?.description || '').includes('[Weekly Goal]')
   const diffKey = (task?.difficulty || 'MEDIUM').toUpperCase()
   const difficultyData = DIFFICULTY_LEVELS[diffKey] || DIFFICULTY_LEVELS.MEDIUM
-  let baseXP = isWeeklyGoal ? 25 : difficultyData.xp
-  let xpAward = baseXP
-  let overdueDays = 0
-
-  // Check if overdue: -5 XP per calendar day past deadline (non-weekly tasks)
-  if (!isWeeklyGoal && task?.due_date) {
-    const todayStr = getLocalDateStr()
-    const cleanDueDate = task.due_date.substring(0, 10)
-    if (cleanDueDate < todayStr) {
-      overdueDays = daysLate(cleanDueDate, todayStr)
-      const penaltyDeduction = overdueDays * 5
-      xpAward = Math.max(0, baseXP - penaltyDeduction)
-    }
-  }
-
-  const descText = overdueDays > 0 
-    ? `Completed task: ${task?.title || 'Unknown'} (+${xpAward} XP, -${overdueDays * 5} Overdue Penalty)`
-    : `Completed task: ${task?.title || 'Unknown'}`
+  const xpAward = isWeeklyGoal ? 25 : difficultyData.xp
+  const descText = `Completed task: ${task?.title || 'Unknown'}`
 
   await robustAwardXP(
     user.id,

@@ -64,7 +64,7 @@ export default function TaskList({ tasks, today, goalsById, onOpen, onComplete, 
           <div className="tl-card-top">
             <span className="tb-chip">{categoryLabel(task)}</span>
             <span className="tb-chip" style={{ color: pr.color }}>{pr.label}</span>
-            {due?.late && <span className="tb-chip is-danger"><AlertTriangle size={10} /> {due.text} (−{xp.late * 5} XP)</span>}
+            {due?.late && <span className="tb-chip is-danger"><AlertTriangle size={10} /> {due.text}</span>}
             {task.recurrence_type && <span className="tb-chip is-info"><Repeat size={10} /> {task.recurrence_type}</span>}
             {task.goal_id && <span className="tb-chip tl-mission"><Target size={10} /> {goalsById.get(task.goal_id)?.title || 'Mission'}</span>}
           </div>

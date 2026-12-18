@@ -118,6 +118,9 @@ function resolveOccurredOn(sourceId, customCreatedAt) {
  */
 export async function robustAwardXP(userId, amount, sourceType, sourceId, description, statCategory = 'discipline', customCreatedAt = null) {
   if (!userId) return false
+  // Ordinary actions can award XP, but never create a penalty. Revocations use
+  // robustRemoveXP and remain available for undoing actual credited actions.
+  if (Number(amount) < 0) return true
   if (isHiatusDay()) return true // hiatus: XP is frozen
   // Vacation day: nothing costs XP
   if (Number(amount) < 0 && isVacationDay(resolveOccurredOn(sourceId, customCreatedAt))) return true
@@ -149,7 +152,8 @@ export async function robustAwardXP(userId, amount, sourceType, sourceId, descri
  * Never deletes by type or by description.
  */
 export async function robustRemoveXP(userId, sourceType, sourceId, fixedAmount = null, description = null) {
-  if (fixedAmount && isVacationDay(resolveOccurredOn(sourceId))) fixedAmount = null // no deductions on vacation
+  // A missing prior credit must never turn an undo into a new deduction.
+  fixedAmount = null
   if (!userId) return false
   if (rpcAvailable !== false) {
     const supabase = createClient()
