@@ -9,11 +9,12 @@ const session = {access_token:token,refresh_token:'fixture',token_type:'bearer',
 ;(async () => {
  const browser = await chromium.launch({headless:true,executablePath:'/usr/bin/chromium',args:['--no-sandbox']})
  for (const [name,width,height] of [['mobile-360',360,800],['mobile-390',390,844],['mobile-430',430,932],['desktop',1440,900]]) {
+  if (process.env.LOKIOS_VIEWPORT && name !== process.env.LOKIOS_VIEWPORT) continue
   const context = await browser.newContext({viewport:{width,height}, reducedMotion: width === 360 ? 'reduce' : 'no-preference'})
   await context.addCookies([{name:'sb-127-auth-token', value:'base64-'+enc(session), domain:'127.0.0.1',path:'/'}])
   await context.addInitScript(({user}) => { localStorage.setItem('lokios_cached_user',JSON.stringify(user)); const RealDate=Date; class FixtureDate extends RealDate { constructor(...args) { super(...(args.length ? args : ['2027-01-05T12:00:00'])) } static now() { return new RealDate('2027-01-05T12:00:00').getTime() } }; window.Date=FixtureDate }, {user})
   const started = performance.now()
-  const page = await context.newPage(); await page.goto('http://127.0.0.1:3100/today',{waitUntil:'networkidle',timeout:30000});
+  const page = await context.newPage(); await page.addLocatorHandler(page.getByRole('dialog', {name:'Achievement unlocked'}), async dialog => dialog.getByRole('button', {name:'Collect'}).click()); await page.goto('http://127.0.0.1:3100/today',{waitUntil:'networkidle',timeout:30000});
   if (!page.url().endsWith('/today')) throw new Error('Authentication fixture did not reach Today')
   await page.getByText('Prepare the launch brief', {exact:true}).first().waitFor()
   if (await page.locator('nav[aria-label="Primary"] a').count() !== 5) throw new Error('Expected five mobile destinations')
