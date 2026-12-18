@@ -1,5 +1,4 @@
 import { createClient } from '@/lib/supabase/client'
-import { isVacationDay } from '@/lib/utils/vacation'
 import { isHiatusDay } from '@/lib/utils/restart'
 import { getLocalDateStr, getStartOfWeek } from '@/lib/utils/dates'
 import { calculateLevel, getRankForXp } from '@/lib/utils/xp'
@@ -118,9 +117,10 @@ function resolveOccurredOn(sourceId, customCreatedAt) {
  */
 export async function robustAwardXP(userId, amount, sourceType, sourceId, description, statCategory = 'discipline', customCreatedAt = null) {
   if (!userId) return false
+  // Ordinary actions can award XP, but never create a penalty. Revocations use
+  // robustRemoveXP and remain available for undoing actual credited actions.
+  if (Number(amount) <= 0 || /^(sleep|weight|journal)(?:_|$)/i.test(sourceType || '')) return true
   if (isHiatusDay()) return true // hiatus: XP is frozen
-  // Vacation day: nothing costs XP
-  if (Number(amount) < 0 && isVacationDay(resolveOccurredOn(sourceId, customCreatedAt))) return true
   if (rpcAvailable !== false && sourceId) {
     const { error } = await createClient().rpc('award_xp', {
       p_amount: Math.round(Number(amount) || 0),
@@ -149,7 +149,8 @@ export async function robustAwardXP(userId, amount, sourceType, sourceId, descri
  * Never deletes by type or by description.
  */
 export async function robustRemoveXP(userId, sourceType, sourceId, fixedAmount = null, description = null) {
-  if (fixedAmount && isVacationDay(resolveOccurredOn(sourceId))) fixedAmount = null // no deductions on vacation
+  // A missing prior credit must never turn an undo into a new deduction.
+  fixedAmount = null
   if (!userId) return false
   if (rpcAvailable !== false) {
     const supabase = createClient()
@@ -212,6 +213,7 @@ async function legacyAwardXP(
     if (sourceId) {
       const exact = await findBySourceId(supabase, userId, sourceId)
 
+      if (exact && exact.some(r => Number(r.amount) < 0)) return false // Preserve historical penalties.
       if (exact && exact.length > 0) {
         matchedIds.push(...exact.map(r => r.id))
         oldXpTotal += exact.reduce((sum, r) => sum + (r.amount || 0), 0)
@@ -239,7 +241,7 @@ async function legacyAwardXP(
 
       if (dateRows && dateRows.length > 0) {
         for (const row of dateRows) {
-          if (matchedIds.includes(row.id)) continue
+          if (matchedIds.includes(row.id) || Number(row.amount) < 0) continue
           let isMatch = false
           if (routineName && extractRoutineName(row.description) === routineName) {
             isMatch = true
@@ -354,9 +356,10 @@ async function legacyRemoveXP(userId, sourceType, sourceId, fixedAmount = null, 
   try {
     if (sourceId) {
       const items = await findBySourceId(supabase, userId, sourceId)
-      if (items && items.length > 0) {
-        matchedIds.push(...items.map(r => r.id))
-        deductionAmount += items.reduce((sum, r) => sum + (r.amount || 0), 0)
+      const credited = (items || []).filter(r => Number(r.amount) > 0)
+      if (credited.length > 0) {
+        matchedIds.push(...credited.map(r => r.id))
+        deductionAmount += credited.reduce((sum, r) => sum + (r.amount || 0), 0)
       }
     }
     // (Deleting every row of a source_type when no id was given was removed: it wiped history.)
@@ -380,7 +383,7 @@ async function legacyRemoveXP(userId, sourceType, sourceId, fixedAmount = null, 
           else if (taskName && extractTaskName(row.description) === taskName) isMatch = true
           else if (row.description && row.description.toLowerCase().includes(description.toLowerCase())) isMatch = true
 
-          if (isMatch) {
+          if (isMatch && Number(row.amount) > 0) {
             matchedIds.push(row.id)
             deductionAmount += (row.amount || 0)
           }
