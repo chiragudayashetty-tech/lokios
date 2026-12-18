@@ -8,6 +8,10 @@ export const preferences = Object.freeze({
   catchUp: true,
 })
 
+export function durationCohort(task) {
+  return JSON.stringify([task.category, task.difficulty])
+}
+
 export function estimateEffort(task, records, settings) {
   const observations = settings.learnDurations ? records.filter(record =>
     record.id !== task.id && record.status === 'completed' &&
@@ -17,6 +21,8 @@ export function estimateEffort(task, records, settings) {
   const durations = observations.map(record => Number(record.actual_minutes)).sort((a, b) => a - b)
   const evidence = { count: durations.length, source: 'Recorded task durations', updatedAt: observations[0]?.completed_at ?? null }
   if (Number(task.estimate_minutes) > 0) return { minutes: Number(task.estimate_minutes), confidence: 'user estimate', ...evidence }
+  const correction = Number(settings.durationCorrections?.[durationCohort(task)])
+  if (correction > 0) return { minutes: correction, confidence: 'user correction', ...evidence }
   if (durations.length < 3) return { minutes: null, confidence: 'low', ...evidence }
   const middle = Math.floor(durations.length / 2)
   const minutes = durations.length % 2 ? durations[middle] : Math.round((durations[middle - 1] + durations[middle]) / 2)
@@ -131,5 +137,20 @@ export function projectTarget(target, actual, daysLeft, minutesPerUnit) {
     remaining,
     requiredPerDay: daysLeft > 0 ? remaining / daysLeft : null,
     workloadMinutes: minutesPerUnit > 0 ? remaining * minutesPerUnit : null,
+  }
+}
+
+export function assessOpportunity(title, goals, schedule) {
+  const words = text => (String(text || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])
+    .filter(word => word.length >= 4 && !['with', 'from', 'that', 'this', 'into', 'about', 'your'].includes(word))
+  const ideaWords = new Set(words(title))
+  const matches = goals.filter(goal =>
+    !['completed', 'failed', 'cancelled', 'paused'].includes(goal.status) &&
+    words(goal.title).some(word => ideaWords.has(word))
+  )
+  return {
+    matches,
+    availableMinutes: schedule ? Math.max(0, schedule.capacity - schedule.used) : null,
+    hasUnknownWork: Boolean(schedule?.unknown.length),
   }
 }

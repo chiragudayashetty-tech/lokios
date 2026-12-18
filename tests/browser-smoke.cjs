@@ -12,7 +12,7 @@ const session = {access_token:token,refresh_token:'fixture',token_type:'bearer',
   if (process.env.LOKIOS_VIEWPORT && name !== process.env.LOKIOS_VIEWPORT) continue
   const context = await browser.newContext({viewport:{width,height}, reducedMotion: width === 360 ? 'reduce' : 'no-preference'})
   await context.addCookies([{name:'sb-127-auth-token', value:'base64-'+enc(session), domain:'127.0.0.1',path:'/'}])
-  await context.addInitScript(({user}) => { localStorage.setItem('lokios_cached_user',JSON.stringify(user)); const RealDate=Date; class FixtureDate extends RealDate { constructor(...args) { super(...(args.length ? args : ['2027-01-05T12:00:00'])) } static now() { return new RealDate('2027-01-05T12:00:00').getTime() } }; window.Date=FixtureDate }, {user})
+  await context.addInitScript(({user}) => { localStorage.setItem('lokios_cached_user',JSON.stringify(user)); localStorage.setItem('lokios_settings', JSON.stringify({intelligence:{workStart:'12:00',workEnd:'14:00',bufferPercent:20}})); const RealDate=Date; class FixtureDate extends RealDate { constructor(...args) { super(...(args.length ? args : ['2027-01-05T12:00:00'])) } static now() { return new RealDate('2027-01-05T12:00:00').getTime() } }; window.Date=FixtureDate }, {user})
   const started = performance.now()
   const page = await context.newPage(); await page.addLocatorHandler(page.getByRole('dialog', {name:'Achievement unlocked'}), async dialog => dialog.getByRole('button', {name:'Collect'}).click()); await page.goto('http://127.0.0.1:3100/today',{waitUntil:'networkidle',timeout:30000});
   if (!page.url().endsWith('/today')) throw new Error('Authentication fixture did not reach Today')
@@ -21,6 +21,10 @@ const session = {access_token:token,refresh_token:'fixture',token_type:'bearer',
   if (await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)) throw new Error('Horizontal overflow on Today')
   if(width < 768) { const bottom = await page.getByText('Call the studio', {exact:true}).first().evaluate(el=>el.getBoundingClientRect().bottom); if(bottom > height) throw new Error('Priorities extend below the first screen') }
   await page.screenshot({path:`${artifactDir}/today-${name}.png`,fullPage:true})
+  await page.getByText('Why these tasks?', {exact:true}).click()
+  await page.getByText('48 available minutes after calendar commitments and buffer.').waitFor({timeout:5000})
+  await page.getByText('Why these tasks?', {exact:true}).click()
+
   await page.getByText('Daily check-in', {exact:false}).first().click()
   const checkIn = page.locator('.v2-checkin-grid')
   const checkInStart = performance.now()

@@ -1,7 +1,7 @@
 // Local-only browser fixture; never contacts or writes a real Supabase project.
 const http = require('http')
 const user = { id:'11111111-1111-4111-8111-111111111111', aud:'authenticated', role:'authenticated', email:'fixture@example.test', app_metadata:{}, user_metadata:{}, created_at:'2026-01-01T00:00:00Z' }
-const tasks = ['Prepare the launch brief','Review the project plan','Call the studio'].map((title,i)=>({id:`task-${i+1}`,user_id:user.id,title,status:'pending',type:'custom',difficulty:'MEDIUM',due_date:'2027-01-05',created_at:'2027-01-01T00:00:00Z'}))
+const tasks = ['Prepare the launch brief','Review the project plan','Call the studio'].map((title,i)=>({id:`task-${i+1}`,user_id:user.id,title,status:'pending',type:'custom',difficulty:'MEDIUM',estimate_minutes:30,due_date:'2027-01-05',created_at:'2027-01-01T00:00:00Z'}))
 const finance = { budget_logs: [], business_expenses: [] }
 const habits = [{id:'habit-1',user_id:user.id,title:'Take a walk',is_active:true,frequency_days:[0,1,2,3,4,5,6],created_at:'2027-01-01T00:00:00Z'}]
 const checkIns = Object.fromEntries(['speaking_logs','sleep_logs','weight_logs','journal_entries'].map(table => [table, []]))
@@ -13,6 +13,10 @@ http.createServer((req,res) => {
  let body=''; req.on('data',c=>body+=c); req.on('end',()=>{
   let payload={}; try {payload=JSON.parse(body || '{}')} catch {}
   const path=req.url.split('?')[0].split('/').pop(); let rows = path==='tasks'?tasks:path==='habits'?habits:path==='workspace_documents'?docs:[]
+  if (path === 'calendar_events') rows = [{
+    id: 'fixture-event', user_id: user.id,
+    start_time: '2027-01-05T12:00:00.000Z', end_time: '2027-01-05T13:00:00.000Z',
+  }]
   if (path === 'tasks' && req.method === 'POST') {
     const task = { id: require('node:crypto').randomUUID(), ...payload }
     tasks.push(task)

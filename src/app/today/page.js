@@ -13,7 +13,7 @@ import { calculateLevel } from '@/lib/utils/xp'
 
 export default function TodayPage() {
   const { user } = useOSSlice('auth')
-  const { events = [], loading: calendarLoading } = useOSSlice('calendar')
+  const { events = [], loading: calendarLoading, loadError: calendarError } = useOSSlice('calendar')
   const { goals = [] } = useOSSlice('goals')
   const { profile } = useOSSlice('profile')
   const [scheduleNow, setScheduleNow] = useState(() => Date.now())
@@ -32,7 +32,7 @@ export default function TodayPage() {
   const capacity = intelligence.capacityMinutes > 0 ? planCapacity(ranked, intelligence.capacityMinutes, intelligence.bufferPercent) : null
   const windowStart = intelligence.workStart && new Date(`${today}T${intelligence.workStart}`)
   const windowEnd = intelligence.workEnd && new Date(`${today}T${intelligence.workEnd}`)
-  const schedule = windowStart && windowEnd && !calendarLoading && windowStart < windowEnd
+  const schedule = windowStart && windowEnd && !calendarLoading && !calendarError && windowStart < windowEnd
     ? scheduleAroundCalendar(ranked, events, Math.max(scheduleNow, windowStart.getTime()), windowEnd, intelligence.bufferPercent)
     : null
   const batches = recurringBatches(ranked)
@@ -76,6 +76,7 @@ export default function TodayPage() {
       )}</ul>
       {batches.length > 0 && <ul aria-label="Recurring tasks that could be batched">{batches.map(([category, group]) => <li key={category}>Batch {group.map(({ task }) => task.title).join(', ')}</li>)}</ul>}
       {blocker && <p>{blocker.title} has been postponed {blocker.postponement_count} times. Consider a smaller next step or a dedicated block. <button type="button" className="v2-link-button" onClick={() => saveSettings({ intelligence: { ...settings.intelligence, dismissedBlockers: { ...intelligence.dismissedBlockers, [blocker.id]: true } } }, user?.id)}>Dismiss</button></p>}
+      {calendarError && windowStart && windowEnd && <p>Calendar unavailable. Time blocks are paused until commitments can be loaded.</p>}
       {schedule && <><p>{schedule.capacity} available minutes after calendar commitments and buffer.</p>
         <ol>{schedule.blocks.slice(0, 3).map(({ item, start, end }) => <li key={item.task.id}>
           {new Date(start).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})}–{new Date(end).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})} · {item.task.title}

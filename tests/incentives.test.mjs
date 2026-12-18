@@ -49,3 +49,10 @@ test('saving sleep preserves historical XP by performing only the sleep-log writ
   assert.equal(result.data.duration_minutes, 480)
   assert.equal(result.sleepXp, null)
 })
+
+test('wellness awards cannot invoke the XP ledger', async () => {
+  globalThis.testClient = { rpc: () => assert.fail('Wellness must not change XP') }
+  for (const source of ['sleep_score', 'weight_log', 'journal_complete']) {
+    assert.equal(await robustAwardXP('user', 10, source, 'test', 'wellness'), true)
+  }
+})

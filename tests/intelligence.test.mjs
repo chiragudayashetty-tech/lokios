@@ -76,3 +76,35 @@ test('parent selection excludes descendants and search includes marked text', as
   assert.deepEqual(parentOptions(records, 'a', 'parent_id').map(record => record.id), ['d'])
   assert.equal(documentText({type:'paragraph',content:[{text:'Loki'}, {text:'OS',marks:[{type:'bold'}]}]}), 'LokiOS')
 })
+
+test('goal rollups count descendant milestones and tasks once and ignore cancelled work', async () => {
+  const { goalRollups } = await import('../src/lib/intelligence/hierarchy.mjs')
+  const goals = [{ id: 'top' }, { id: 'child', parent_goal_id: 'top' }, { id: 'leaf', parent_goal_id: 'child' }]
+  const totals = goalRollups(goals, [{ goal_id: 'leaf', done_at: '2027-01-05' }], [
+    { goal_id: 'child', status: 'pending' }, { goal_id: 'leaf', status: 'cancelled' },
+  ])
+  assert.deepEqual(totals.get('top'), { done: 1, total: 2 })
+  assert.deepEqual(totals.get('leaf'), { done: 1, total: 1 })
+})
+
+test('ideas distinguish candidate goal links from unknown effort and capacity', async () => {
+  const { assessOpportunity } = await import('../src/lib/intelligence/engine.mjs')
+  const goals = [{ title: 'Workshop outreach', status: 'active' }, { title: 'Workshop archive', status: 'completed' }]
+  assert.deepEqual(assessOpportunity('Workshop handouts', goals, null), { matches: goals.slice(0, 1), availableMinutes: null, hasUnknownWork: false })
+})
+
+test('explicit task estimates outrank cohort corrections and raw measurements stay intact', async () => {
+  const { estimateEffort, durationCohort } = await import('../src/lib/intelligence/engine.mjs')
+  const task = { category: 'editing', difficulty: 'MEDIUM' }
+  const settings = { durationCorrections: { [durationCohort(task)]: 75 } }
+  assert.equal(estimateEffort(task, [], settings).minutes, 75)
+  assert.equal(estimateEffort({ ...task, estimate_minutes: 30 }, [], settings).minutes, 30)
+})
+
+for (const days of [7, 30]) {
+  test(`after ${days} days away, open work stays visible without changing records`, () => {
+    const task = Object.freeze({ id: 'important', status: 'pending', due_date: '2027-01-01', deadline_type: 'fixed' })
+    const date = new Date(Date.UTC(2027, 0, 1 + days)).toISOString().slice(0, 10)
+    assert.equal(rankTasks([task], [], date)[0].task, task)
+  })
+}

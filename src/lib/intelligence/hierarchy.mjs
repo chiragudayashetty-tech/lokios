@@ -19,3 +19,23 @@ export function documentText(node) {
   const separator = ['paragraph', 'heading'].includes(node.type) ? '' : ' ';
   return node.content.map(documentText).join(separator);
 }
+
+/** Each actionable task and milestone is counted once, regardless of hierarchy depth. */
+export function goalRollups(goals, milestones, tasks) {
+  const totals = new Map(goals.map(goal => [goal.id, { done: 0, total: 0 }]))
+  const parents = new Map(goals.map(goal => [goal.id, goal.parent_goal_id]))
+  for (const item of [...milestones, ...tasks]) {
+    if (['failed', 'cancelled'].includes(item.status)) continue
+    const completed = item.status === 'completed' || Boolean(item.done_at)
+    const seen = new Set()
+    let id = item.goal_id
+    while (totals.has(id) && !seen.has(id)) {
+      seen.add(id)
+      const value = totals.get(id)
+      value.total += 1
+      if (completed) value.done += 1
+      id = parents.get(id)
+    }
+  }
+  return totals
+}

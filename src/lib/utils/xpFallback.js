@@ -120,7 +120,7 @@ export async function robustAwardXP(userId, amount, sourceType, sourceId, descri
   if (!userId) return false
   // Ordinary actions can award XP, but never create a penalty. Revocations use
   // robustRemoveXP and remain available for undoing actual credited actions.
-  if (Number(amount) < 0) return true
+  if (Number(amount) <= 0 || /^(sleep|weight|journal)(?:_|$)/i.test(sourceType || '')) return true
   if (isHiatusDay()) return true // hiatus: XP is frozen
   // Vacation day: nothing costs XP
   if (Number(amount) < 0 && isVacationDay(resolveOccurredOn(sourceId, customCreatedAt))) return true
