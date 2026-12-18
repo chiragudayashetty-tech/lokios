@@ -10,7 +10,7 @@ export const OPEN_DURING_LOCK = ['/tasks', '/goals', '/budget', '/settings', '/p
 // Full hiatus: the whole app is closed (nothing open, no XP moves) from HIATUS_FROM
 // up to, not including, HIATUS_UNTIL.
 export const HIATUS_FROM = '2026-12-01'
-export const HIATUS_UNTIL = '2027-01-01'
+export const HIATUS_UNTIL = '2026-12-18'
 
 const inRange = (date, from, until) => !!date && date >= from && date < until
 export const OPEN_DURING_HIATUS = ['/budget', '/business']
