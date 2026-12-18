@@ -80,9 +80,9 @@ export const ACHIEVEMENTS = [
   { id: 'jar_done', name: 'Jar Filled', description: 'Fully fund a savings jar', category: 'Budget', rarity: 'epic', icon: 'Trophy', check: (s) => count(s.jarsDone, 1) },
 
   // ── Journal ──
-  { id: 'journal_1', name: 'Dear Diary', description: 'Write your first journal entry', category: 'Journal', rarity: 'common', icon: 'BookOpen', check: (s) => count(s.journal, 1) },
-  { id: 'scribe', name: 'Scribe', description: '30 journal entries', category: 'Journal', rarity: 'rare', icon: 'BookOpen', check: (s) => count(s.journal, 30) },
-  { id: 'chronicler', name: 'Chronicler', description: '100 journal entries', category: 'Journal', rarity: 'epic', icon: 'ScrollText', check: (s) => count(s.journal, 100) },
+  { id: 'journal_1', name: 'Dear Diary', description: 'Write your first journal entry', category: 'Journal', rarity: 'common', icon: 'BookOpen', check: () => false },
+  { id: 'scribe', name: 'Scribe', description: '30 journal entries', category: 'Journal', rarity: 'rare', icon: 'BookOpen', check: () => false },
+  { id: 'chronicler', name: 'Chronicler', description: '100 journal entries', category: 'Journal', rarity: 'epic', icon: 'ScrollText', check: () => false },
   { id: 'reviews_7', name: 'Reflective', description: '7 end-of-day reviews', category: 'Journal', rarity: 'common', icon: 'Moon', check: (s) => count(s.reviews, 7) },
   { id: 'debrief_4', name: 'Debriefed', description: 'Complete 4 weekly debriefs', category: 'Journal', rarity: 'rare', icon: 'ClipboardCheck', check: (s) => count(s.debriefs, 4) },
 
@@ -92,9 +92,9 @@ export const ACHIEVEMENTS = [
   { id: 'focus_3h_10', name: 'Deep Worker', description: '10 days with 3h+ focus', category: 'Screen time', rarity: 'epic', icon: 'Focus', check: (s) => count(s.focusDays, 10) },
 
   // ── Sleep ──
-  { id: 'sleep_log_7', name: 'Sleep Tracker', description: 'Log 7 nights of sleep', category: 'Sleep', rarity: 'common', icon: 'BedDouble', check: (s) => count(s.sleepLogs, 7) },
-  { id: 'night_owl_reformed', name: 'Night Owl Reformed', description: '7 nights with a sleep score of 70+', category: 'Sleep', rarity: 'rare', icon: 'Moon', check: (s) => count(s.goodSleep, 7) },
-  { id: 'sleep_30', name: 'Well Rested', description: '30 nights with a sleep score of 70+', category: 'Sleep', rarity: 'epic', icon: 'Sunrise', check: (s) => count(s.goodSleep, 30) },
+  { id: 'sleep_log_7', name: 'Sleep Tracker', description: 'Log 7 nights of sleep', category: 'Sleep', rarity: 'common', icon: 'BedDouble', check: () => false },
+  { id: 'night_owl_reformed', name: 'Night Owl Reformed', description: '7 nights with a sleep score of 70+', category: 'Sleep', rarity: 'rare', icon: 'Moon', check: () => false },
+  { id: 'sleep_30', name: 'Well Rested', description: '30 nights with a sleep score of 70+', category: 'Sleep', rarity: 'epic', icon: 'Sunrise', check: () => false },
 
   // ── Season ──
   { id: 'season_t1', name: 'First Frost', description: 'Reach season tier 1', category: 'Season', rarity: 'common', icon: 'Snowflake', check: (s) => count(s.seasonTier, 1) },

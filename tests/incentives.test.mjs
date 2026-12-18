@@ -25,3 +25,27 @@ test('recorded sleep cannot produce negative XP', () => {
   assert.ok(result.xp >= 0)
   assert.ok(result.parts.every(part => part.xp >= 0))
 })
+
+test('saving sleep preserves historical XP by performing only the sleep-log write', async () => {
+  const { saveSleepAction } = await import('../src/lib/actions/sleepLog.js')
+  let row
+  globalThis.testClient = {
+    from(table) {
+      assert.equal(table, 'sleep_logs')
+      return { upsert(value) {
+        row = value
+        return { select: () => ({ single: async () => ({ data: row, error: null }) }) }
+      } }
+    },
+    rpc() { assert.fail('Sleep logging must neither award nor revoke XP') },
+  }
+  const result = await saveSleepAction({
+    userId: 'user',
+    date: '2027-01-05',
+    bedtime: '2027-01-04T23:00:00.000Z',
+    wake_time: '2027-01-05T07:00:00.000Z',
+    quality: 3,
+  })
+  assert.equal(result.data.duration_minutes, 480)
+  assert.equal(result.sleepXp, null)
+})

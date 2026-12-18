@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Settings, RotateCcw, Check } from 'lucide-react'
 import AppShell from '@/components/layout/AppShell'
 import RulesSection from '@/components/settings/RulesSection'
+import IntelligenceSection from '@/components/settings/IntelligenceSection'
 import HabitsSection from '@/components/settings/HabitsSection'
 import CalendarTimeSection from '@/components/settings/CalendarTimeSection'
 import MoneySection from '@/components/settings/MoneySection'
@@ -50,6 +51,7 @@ export default function SettingsPage() {
         </nav>
 
         <RulesSection {...props} />
+        <IntelligenceSection {...props} />
         <HabitsSection {...props} />
         <CalendarTimeSection {...props} />
         <MoneySection {...props} />
