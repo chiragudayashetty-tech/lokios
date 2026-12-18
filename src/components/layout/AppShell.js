@@ -338,6 +338,7 @@ function AppShellFrame({ children }) {
         </nav>
 
         <div className="sidebar-footer">
+          {profile && <Link href="/progress" className="v2-nav-xp">{totalXp.toLocaleString()} XP</Link>}
           <div className="sidebar-user">
             <Shield size={24} color={rankColor} opacity={0.8} />
             <div className="flex-col">

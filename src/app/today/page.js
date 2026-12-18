@@ -1,14 +1,20 @@
 'use client'
 import Link from 'next/link'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useSettings } from '@/lib/hooks/useSettings'
 import { saveSettings } from '@/lib/settings'
 import { Check, ChevronRight } from 'lucide-react'
 import { useOS, useOSSlice } from '@/lib/context/OSContext'
 import { getLocalDateStr } from '@/lib/utils/dates'
 
+import DailyCheckIn from '@/components/v2/DailyCheckIn'
+import { calculateLevel } from '@/lib/utils/xp'
+
 export default function TodayPage() {
   const { user } = useOSSlice('auth')
+  const { profile } = useOSSlice('profile')
+  const [finishing, setFinishing] = useState(null)
+  const [completionError, setCompletionError] = useState('')
   const settings = useSettings()
   const { tasks = [], loading, error } = useOSSlice('tasks')
   const { habits = [], todayLogs = [], toggleHabit } = useOSSlice('habits')
@@ -26,14 +32,32 @@ export default function TodayPage() {
     const next = current.includes(id) ? current.filter(x => x !== id) : [...current, id].slice(-3)
     saveSettings({ todayChoices: { ...chosen, [kind]: next } }, user?.id)
   }
+  const doneToday = tasks.filter(task => task.status === 'completed' && task.completed_at && getLocalDateStr(new Date(task.completed_at)) === today).length
+  const dueToday = available.filter(task => task.due_date?.slice(0, 10) === today).length
+  async function finish(id) {
+    if (finishing) return
+    setFinishing(id)
+    setCompletionError('')
+    try {
+      const task = await completeOperation(id)
+      if (!task) setCompletionError('Task could not be completed. Try again.')
+    } catch {
+      setCompletionError('Task could not be completed. Try again.')
+    } finally {
+      setFinishing(null)
+    }
+  }
   return <div className="v2-page v2-today">
-    <header className="v2-hero"><div><span className="v2-eyebrow">{new Date().toLocaleDateString(undefined, { weekday:'long', month:'long', day:'numeric' })}</span><h1>Make room for<br/>what matters.</h1><p>A little progress is enough.</p></div></header>
+    <header className="v2-hero"><div><span className="v2-eyebrow">{new Date().toLocaleDateString(undefined, { weekday:'long', month:'long', day:'numeric' })}</span><h1>Make room for<br/>what matters.</h1>{profile && <p>Level {calculateLevel(profile.total_xp || 0)}</p>}</div></header>
     <section className="v2-section"><div className="v2-row"><div><span className="v2-eyebrow">YOUR FOCUS</span><h2>Today’s priorities</h2></div><Link href="/tasks">All tasks <ChevronRight size={16}/></Link></div>
-      {loading ? <p>Loading your tasks…</p> : error ? <p role="alert">{error}</p> : priorities.length ? <div className="v2-list">{priorities.map(t => <div className="v2-item" key={t.id}><button className="v2-check" type="button" aria-label={`Complete ${t.title}`} onClick={() => completeOperation(t.id)}><Check size={17}/></button><span>{t.title}</span>{t.due_date && <small>{t.due_date.slice(0,10) < today ? 'Due earlier' : t.due_date.slice(0,10) === today ? 'Today' : t.due_date.slice(0,10)}</small>}</div>)}</div> : <div className="v2-empty">No priorities yet. Add a task when you’re ready.</div>}
+      {!loading && !error && <div className="v2-daily-progress"><progress aria-label="Today’s task progress" max={Math.max(1, doneToday + dueToday)} value={doneToday}/><small>{doneToday} done today · {dueToday} due today</small></div>}
+      {completionError && <p role="alert">{completionError}</p>}
+      {loading ? <p>Loading your tasks…</p> : error ? <p role="alert">{error}</p> : priorities.length ? <div className="v2-list">{priorities.map(t => <div className="v2-item" key={t.id}><button className={`v2-check ${finishing === t.id ? 'is-finishing' : ''}`} disabled={!!finishing} type="button" aria-label={`Complete ${t.title}`} onClick={() => finish(t.id)}><Check size={17}/></button><span>{t.title}</span>{t.due_date && <small>{t.due_date.slice(0,10) < today ? 'Due earlier' : t.due_date.slice(0,10) === today ? 'Today' : t.due_date.slice(0,10)}</small>}</div>)}</div> : <div className="v2-empty">No priorities yet. Add a task when you’re ready.</div>}
     </section>
     <details className="v2-chooser"><summary>Choose priorities</summary><p>Select up to three tasks.</p>{available.map(t => <label key={t.id}><input type="checkbox" checked={(chosen.tasks || []).includes(t.id)} onChange={() => choose('tasks',t.id)} /> {t.title}</label>)}</details>
     <section className="v2-section"><div className="v2-row"><div><span className="v2-eyebrow">OPTIONAL</span><h2>Daily essentials</h2></div><Link href="/quests">Manage <ChevronRight size={16}/></Link></div><div className="v2-list">{essentials.map(h => { const done = todayLogs.some(l => l.habit_id === h.id && (l.status === 'completed' || !l.status)); return <div className="v2-item" key={h.id}><button className={`v2-check ${done ? 'done' : ''}`} type="button" aria-label={`${done ? 'Undo' : 'Complete'} ${h.title}`} onClick={() => toggleHabit(h.id)}><Check size={17}/></button><span>{h.title}</span></div> })}{!essentials.length && <p>Nothing to check in on today.</p>}</div></section>
     <details className="v2-chooser"><summary>Choose essentials</summary><p>Select up to three habits.</p>{scheduled.map(h => <label key={h.id}><input type="checkbox" checked={(chosen.habits || []).includes(h.id)} onChange={() => choose('habits',h.id)} /> {h.title}</label>)}</details>
+    <DailyCheckIn userId={user?.id} today={today} />
     <details className="v2-section v2-details"><summary>More from today</summary><p>Review your day or explore your existing tracking tools when you need them.</p><Link href="/today/classic">Open the previous Today view →</Link></details>
   </div>
 }

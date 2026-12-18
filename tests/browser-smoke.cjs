@@ -9,7 +9,7 @@ const session = {access_token:token,refresh_token:'fixture',token_type:'bearer',
 ;(async () => {
  const browser = await chromium.launch({headless:true,executablePath:'/usr/bin/chromium',args:['--no-sandbox']})
  for (const [name,width,height] of [['mobile-360',360,800],['mobile-390',390,844],['mobile-430',430,932],['desktop',1440,900]]) {
-  const context = await browser.newContext({viewport:{width,height}})
+  const context = await browser.newContext({viewport:{width,height}, reducedMotion: width === 360 ? 'reduce' : 'no-preference'})
   await context.addCookies([{name:'sb-127-auth-token', value:'base64-'+enc(session), domain:'127.0.0.1',path:'/'}])
   await context.addInitScript(({user}) => { localStorage.setItem('lokios_cached_user',JSON.stringify(user)); const RealDate=Date; class FixtureDate extends RealDate { constructor(...args) { super(...(args.length ? args : ['2027-01-05T12:00:00'])) } static now() { return new RealDate('2027-01-05T12:00:00').getTime() } }; window.Date=FixtureDate }, {user})
   const started = performance.now()
@@ -20,6 +20,20 @@ const session = {access_token:token,refresh_token:'fixture',token_type:'bearer',
   if (await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)) throw new Error('Horizontal overflow on Today')
   if(width < 768) { const bottom = await page.getByText('Call the studio', {exact:true}).first().evaluate(el=>el.getBoundingClientRect().bottom); if(bottom > height) throw new Error('Priorities extend below the first screen') }
   await page.screenshot({path:`${artifactDir}/today-${name}.png`,fullPage:true})
+  await page.getByText('Daily check-in', {exact:false}).first().click()
+  const checkIn = page.locator('.v2-checkin-grid')
+  const checkInStart = performance.now()
+  for (const [label, value] of [['Sleep duration in hours','7.5'],['Weight in kg','72'],['Quick journal','A fixture journal entry']]) {
+    const field = checkIn.getByLabel(label, {exact:true})
+    await field.fill(value)
+    await field.blur()
+    await field.locator('..').getByText('Saved',{exact:true}).waitFor()
+  }
+  await checkIn.getByRole('button',{name:'3 min',exact:true}).click()
+  await checkIn.locator('.v2-checkin-field').first().getByText('Saved',{exact:true}).waitFor()
+  console.log(name, 'four check-in fixture saves in seconds:', ((performance.now() - checkInStart) / 1000).toFixed(1))
+  await page.screenshot({path:`${artifactDir}/check-in-${name}.png`,fullPage:true})
+
   if(name === 'desktop') { await page.getByRole('button',{name:'Complete Prepare the launch brief'}).click(); await page.getByRole('button',{name:'Complete Prepare the launch brief'}).waitFor({state:'detached',timeout:5000}) }
   await page.getByRole('button',{name:'Quick add'}).click(); await page.getByLabel('Task', {exact:true}).fill('Fixture task'); await page.getByRole('button',{name:'Close',exact:true}).click()
   console.log(name, 'automated Today and capture check seconds:', ((performance.now() - started) / 1000).toFixed(1))

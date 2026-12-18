@@ -34,3 +34,43 @@
 .v2-editor .tiptap :is(td, th) { border: 1px solid #657380; padding: 8px; overflow-wrap: anywhere; }
 .v2-page .v2-list button { flex-shrink: 0; }
 .v2-page .v2-list .v2-doc-link { flex-shrink: 1; }
+
+.v2-checkin-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 26px; padding-block:12px; }
+.v2-checkin-field { min-width:0; border-top:1px solid #52607665; padding-block:12px; }
+.v2-checkin-field h3 { margin:0; }
+.v2-checkin-field > a { display:inline-flex; align-items:center; min-height:44px; }
+.v2-checkin-field textarea { width:100%; margin-top:7px; padding:10px 12px; border:1px solid #657380; border-radius:10px; background:transparent; color:inherit; font-size:16px; }
+.v2-checkin-field input[type=datetime-local] { min-width:0; width:100%; }
+.v2-checkin-trend { display:block; color:var(--text-muted); }
+.v2-details summary small { margin-inline-start:8px; color:var(--text-muted); font-weight:400; }
+.v2-daily-progress { display:flex; align-items:center; gap:10px; margin-bottom:10px; color:var(--text-muted); }
+.v2-daily-progress progress { width:70px; height:8px; accent-color:var(--v2-mint); }
+.v2-nav-xp { color:var(--v2-mint); display:inline-flex; padding:4px 8px; }
+.v2-check,.v2-primary,.v2-capture-fab,.v2-tabs button,.mobile-dock-item { transition:scale 140ms ease, background-color 180ms ease; }
+.v2-check:active,.v2-primary:active,.v2-capture-fab:active,.v2-tabs button:active { scale:.96; }
+.v2-check.done svg,.v2-check.is-finishing svg { animation:v2-check-confirm 220ms ease-out both; }
+.v2-check.is-finishing svg { color:var(--v2-mint); opacity:1; }
+.v2-milestones { list-style:none; padding:0; margin:8px 0; }
+.v2-milestones:empty { display:none; }
+.v2-milestones li { display:flex; gap:10px; align-items:center; min-height:34px; }
+.v2-milestones li small { margin-inline-start:auto; }
+.v2-milestone-dot { width:9px; height:9px; border-radius:50%; border:1px solid #8798a7; flex:none; }
+.v2-milestones [data-complete=true] .v2-milestone-dot { background:var(--v2-mint); border-color:var(--v2-mint); }
+.v2-details[open] > :not(summary) { animation:v2-reveal 180ms ease-out; }
+.v2-capture { animation:v2-reveal 200ms ease-out; }
+@keyframes v2-check-confirm { from { transform:scale(.65); } to { transform:scale(1); } }
+@keyframes v2-reveal { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:translateY(0); } }
+@media(max-width:767px) { .v2-checkin-grid { grid-template-columns:1fr; gap:0; } }
+@media(prefers-reduced-motion:reduce) {
+  .v2-check,.v2-primary,.v2-capture-fab,.v2-tabs button,.mobile-dock-item { transition:none; }
+  .v2-check:active,.v2-primary:active,.v2-capture-fab:active,.v2-tabs button:active { scale:1; }
+  .v2-capture,.v2-check svg { animation:none !important; }
+}
+.v2-checkin-field h3 { font-size:1rem; line-height:1.3; }
+.v2-checkin-field .v2-tabs button[aria-pressed=true] { background:var(--v2-mint); color:#0d1017; }
+.v2-daily-progress progress::-webkit-progress-value,
+.v2-plan progress::-webkit-progress-value { transition:width 280ms ease-out; }
+@media(prefers-reduced-motion:reduce) {
+  .v2-daily-progress progress::-webkit-progress-value,
+  .v2-plan progress::-webkit-progress-value { transition:none; }
+}
