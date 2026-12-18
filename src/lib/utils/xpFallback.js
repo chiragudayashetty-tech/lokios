@@ -1,5 +1,4 @@
 import { createClient } from '@/lib/supabase/client'
-import { isVacationDay } from '@/lib/utils/vacation'
 import { isHiatusDay } from '@/lib/utils/restart'
 import { getLocalDateStr, getStartOfWeek } from '@/lib/utils/dates'
 import { calculateLevel, getRankForXp } from '@/lib/utils/xp'
@@ -122,8 +121,6 @@ export async function robustAwardXP(userId, amount, sourceType, sourceId, descri
   // robustRemoveXP and remain available for undoing actual credited actions.
   if (Number(amount) <= 0 || /^(sleep|weight|journal)(?:_|$)/i.test(sourceType || '')) return true
   if (isHiatusDay()) return true // hiatus: XP is frozen
-  // Vacation day: nothing costs XP
-  if (Number(amount) < 0 && isVacationDay(resolveOccurredOn(sourceId, customCreatedAt))) return true
   if (rpcAvailable !== false && sourceId) {
     const { error } = await createClient().rpc('award_xp', {
       p_amount: Math.round(Number(amount) || 0),
