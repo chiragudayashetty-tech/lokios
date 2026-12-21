@@ -26,7 +26,7 @@ export default function Login() {
     try {
       const cached = localStorage.getItem('lokios_cached_user')
       if (cached) {
-        router.replace('/dashboard')
+        router.replace('/today')
         return
       }
     } catch (e) {}
@@ -41,7 +41,7 @@ export default function Login() {
     const checkUser = async () => {
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
-      if (user) router.replace('/dashboard')
+      if (user) router.replace('/today')
     }
     checkUser()
   }, [router])
@@ -56,7 +56,7 @@ export default function Login() {
       if (isLogin) {
         const { error } = await supabase.auth.signInWithPassword({ email, password })
         if (error) throw error
-        router.push('/dashboard')
+        router.push('/today')
       } else {
         const { error } = await supabase.auth.signUp({
           email,
@@ -66,7 +66,7 @@ export default function Login() {
         if (error) throw error
         // Auto sign-in logic depends on Supabase email confirmation settings
         // Currently the user has auto-confirm enabled, so they should be logged in
-        router.push('/dashboard')
+        router.push('/today')
       }
     } catch (err) {
       setError(err.message)

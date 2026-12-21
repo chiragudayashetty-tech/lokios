@@ -148,7 +148,10 @@ export function OSProvider({ children }) {
     const goal = goals.goals.find(g => g.id === goalId)
     if (!goal || goal.status === 'completed') return
     await ensureMilestones(auth.user?.id)
-    const next = progressOf(goal, getMilestones(), taskList)
+    const ms = getMilestones()
+    const hasMilestones = ms.some(m => m.goal_id === goalId)
+    const hasActiveTasks = (taskList || []).some(t => t.goal_id === goalId && t.status !== 'cancelled' && t.status !== 'failed')
+    const next = (!hasMilestones && !hasActiveTasks) ? 0 : progressOf(goal, ms, taskList)
     if (next !== goal.progress) await goals.updateProgress(goal.id, Math.min(100, next))
   }, [goals, auth.user?.id])
 

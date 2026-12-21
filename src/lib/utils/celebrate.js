@@ -1,8 +1,8 @@
 // Lightweight, dependency-free celebration effects: confetti bursts + haptic taps.
 // A single fixed canvas is created lazily and removed when the last particle dies.
 
-const PALETTE = ['#9B8CFF', '#FF7AC6', '#6FD3FF', '#3DDC97', '#FFB547', '#FFFFFF']
-const WINTER_PALETTE = ['#FFFFFF', '#E6F6FF', '#8FD3FF', '#7DE8E0', '#B9A8FF', '#C4B5FD']
+const PALETTE = ['#F5F5F7', '#D6B97E', '#A1A1AA', '#3DDC97', '#FFFFFF']
+const WINTER_PALETTE = ['#FFFFFF', '#E4E4E7', '#D6B97E', '#A1A1AA', '#F5F5F7']
 
 function seasonalPalette() {
   return document.documentElement.dataset.season === 'winter' ? WINTER_PALETTE : PALETTE
@@ -119,6 +119,10 @@ export function haptic(pattern = 12) {
     if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(pattern)
   } catch {}
 }
+
+export const hapticTap = () => haptic(8)
+export const hapticSuccess = () => haptic([12, 24, 18])
+export const hapticWarning = () => haptic([24, 30, 24])
 
 let lastLocalBurst = 0
 

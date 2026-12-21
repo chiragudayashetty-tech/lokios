@@ -13,7 +13,7 @@ export default function TrophyCase({ limit = 8 }) {
   const earned = ach.list.filter((a) => ach.earned.has(a.id)).sort((a, b) => ORDER[a.rarity] - ORDER[b.rarity] || String(ach.earned.get(b.id)).localeCompare(String(ach.earned.get(a.id))))
   return (
     <section className="pf-card">
-      <div className="pf-card-head"><Award size={15} /> Trophy case <Link href="/achievements" className="pf-link">{earned.length}/{ach.list.length || '—'} · see all</Link></div>
+      <div className="pf-card-head"><Award size={15} /> Trophy case <Link href="/xp" className="pf-link">{earned.length}/{ach.list.length || '—'} · see all</Link></div>
       {!ach.ready ? <div className="arena-skeleton pf-skel" /> : earned.length === 0 ? (
         <p className="ms-muted">No achievements yet — your first habit unlocks one.</p>
       ) : (

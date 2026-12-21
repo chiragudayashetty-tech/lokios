@@ -1,0 +1,298 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   LOKIOS · Minimal Dark Hustle & Tactile Glass Layer (iPhone 17 Pro Max)
+   No loud rainbow gradients — pure matte obsidian, frosted glass, real
+   atmospheric photography, and crisp tactile spring motion.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Real minimal architectural night-hustle background + quiet dark scrim */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    linear-gradient(180deg, rgba(7, 7, 10, 0.72) 0%, rgba(7, 7, 10, 0.62) 45%, rgba(7, 7, 10, 0.86) 100%),
+    url('/images/hustle-bg.jpg') center center / cover no-repeat;
+  filter: none;
+}
+
+.app-shell,
+.main-content {
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Minimal Frosted Glass Card ─────────────────────────────────────────── */
+.opal-3d-card {
+  position: relative;
+  background: rgba(14, 14, 18, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 22px;
+  backdrop-filter: blur(26px) saturate(135%);
+  -webkit-backdrop-filter: blur(26px) saturate(135%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 18px 40px -22px rgba(0, 0, 0, 0.9);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease;
+}
+
+/* Priority #1 / Highlight card — subtle champagne titanium rim */
+.opal-3d-card-accent {
+  background: rgba(18, 17, 16, 0.78);
+  border-color: rgba(214, 185, 126, 0.38);
+  box-shadow:
+    inset 0 1px 0 rgba(214, 185, 126, 0.22),
+    0 18px 42px -20px rgba(0, 0, 0, 0.92);
+}
+
+.opal-tap {
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), opacity 130ms ease;
+}
+.opal-tap:active:not(:disabled) {
+  transform: scale(0.955);
+}
+
+/* ── Crisp Monochrome Primary Button ────────────────────────────────────── */
+.opal-3d-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 15px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: #f5f5f7;
+  color: #09090b;
+  font-weight: 700;
+  font-size: 0.875rem;
+  letter-spacing: -0.015em;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 8px 22px -10px rgba(0, 0, 0, 0.75);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease, background 150ms ease;
+}
+.opal-3d-btn:hover:not(:disabled) {
+  background: #ffffff;
+}
+.opal-3d-btn:active:not(:disabled) {
+  transform: scale(0.955);
+}
+.opal-3d-btn:disabled {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.32);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* ── Minimal Top XP Capsule ─────────────────────────────────────────────── */
+.opal-hud {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 680px;
+  min-height: 54px;
+  padding: 8px 12px;
+  border-radius: 20px;
+  text-decoration: none;
+  color: inherit;
+  background: rgba(12, 12, 15, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  backdrop-filter: blur(26px) saturate(135%);
+  -webkit-backdrop-filter: blur(26px) saturate(135%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 14px 32px -18px rgba(0, 0, 0, 0.9);
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.opal-hud:active {
+  transform: scale(0.985);
+}
+
+.opal-gem {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: #141418;
+  border: 1px solid rgba(214, 185, 126, 0.38);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+/* Crisp metallic champagne/silver XP progress track */
+.opal-xp-track {
+  position: relative;
+  height: 6px;
+  width: 100%;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.1);
+}
+.opal-xp-fill {
+  position: relative;
+  height: 100%;
+  border-radius: 999px;
+  background: #f5f5f7;
+  box-shadow: 0 0 10px rgba(245, 245, 247, 0.35);
+}
+.opal-xp-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.55) 50%, transparent 100%);
+  animation: titaniumSheen 3.2s ease-in-out infinite;
+}
+@keyframes titaniumSheen {
+  0% { transform: translateX(-100%); }
+  65%, 100% { transform: translateX(120%); }
+}
+
+/* ── Tactile Check Circle ───────────────────────────────────────────────── */
+.opal-check {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.04);
+  color: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1), background 160ms ease, border-color 160ms ease;
+}
+.opal-check:active:not(:disabled) {
+  transform: scale(0.84);
+}
+.opal-check.is-priority {
+  border-color: rgba(214, 185, 126, 0.85);
+  background: rgba(214, 185, 126, 0.1);
+}
+.opal-check.is-done {
+  background: #3ddc97;
+  border-color: #3ddc97;
+  color: #052316;
+  box-shadow: 0 6px 14px -4px rgba(61, 220, 151, 0.5);
+}
+
+/* ── Floating iPhone 17 Pro Max Dock (Minimal Matte Glass) ──────────────── */
+@media (max-width: 768px) {
+  .main-content {
+    padding: max(12px, env(safe-area-inset-top)) 14px calc(108px + env(safe-area-inset-bottom)) !important;
+  }
+
+  /* Prevent iOS Safari auto-zoom on inputs */
+  input[type='text'],
+  input[type='search'],
+  input[type='number'],
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
+  .mobile-nav {
+    left: 14px !important;
+    right: 14px !important;
+    bottom: calc(12px + env(safe-area-inset-bottom)) !important;
+    width: auto !important;
+    height: 66px !important;
+    padding: 6px !important;
+    border-radius: 26px !important;
+    background: rgba(12, 12, 15, 0.78) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.16),
+      0 22px 48px -12px rgba(0, 0, 0, 0.92) !important;
+    backdrop-filter: blur(30px) saturate(140%) !important;
+    -webkit-backdrop-filter: blur(30px) saturate(140%) !important;
+  }
+
+  .mobile-dock-item {
+    min-height: 52px !important;
+    border-radius: 20px !important;
+    gap: 3px !important;
+    font-weight: 600 !important;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mobile-dock-item span {
+    font-size: 10px !important;
+    letter-spacing: 0.01em !important;
+  }
+
+  .mobile-dock-pill {
+    border-radius: 20px !important;
+    background: rgba(255, 255, 255, 0.14) !important;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+  }
+
+  .tdy-head {
+    gap: 14px !important;
+    margin-bottom: 14px !important;
+  }
+
+  .today-strip {
+    gap: 8px !important;
+    overflow-x: auto;
+    flex-wrap: nowrap !important;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+  .today-strip::-webkit-scrollbar {
+    display: none;
+  }
+  .today-chip {
+    flex-shrink: 0;
+    min-height: 36px;
+    border-radius: 999px !important;
+    padding: 0 12px !important;
+    background: rgba(14, 14, 18, 0.68) !important;
+    border: 1px solid rgba(255, 255, 255, 0.11) !important;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+
+  .nu {
+    background: rgba(16, 16, 20, 0.78) !important;
+    border-radius: 24px !important;
+    border: 1px solid rgba(214, 185, 126, 0.3) !important;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      0 22px 48px -20px rgba(0, 0, 0, 0.92) !important;
+  }
+  .nu-check {
+    width: 60px !important;
+    height: 60px !important;
+    border-radius: 18px !important;
+    background: #f5f5f7 !important;
+    color: #09090b !important;
+    box-shadow: 0 10px 26px -8px rgba(0, 0, 0, 0.8) !important;
+  }
+  .nu-check:active {
+    transform: scale(0.91) !important;
+  }
+}
+
+.tdy-head,
+.tdy-timeline {
+  max-width: 720px;
+}
+
+.nu {
+  backdrop-filter: blur(26px) saturate(135%);
+  -webkit-backdrop-filter: blur(26px) saturate(135%);
+}

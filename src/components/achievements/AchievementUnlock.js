@@ -62,7 +62,7 @@ export default function AchievementUnlock() {
         <div className="ach-pop-xp">+{xp.toLocaleString()} XP</div>
         <div className="ach-pop-actions">
           <button type="button" className="btn btn-primary" onClick={() => { celebrateBig(); close() }} autoFocus>Collect</button>
-          <Link href="/achievements" className="btn btn-ghost" onClick={close}>See all badges</Link>
+          <Link href="/xp" className="btn btn-ghost" onClick={close}>See all badges</Link>
         </div>
       </div>
     </div>,
