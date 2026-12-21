@@ -16,9 +16,7 @@ import AppServices from '@/components/layout/AppServices'
 import RestartLock from '@/components/layout/RestartLock'
 import HiatusScreen from '@/components/layout/HiatusScreen'
 import { isLockedPath, isHiatusDay, isHiatusOpenPath } from '@/lib/utils/restart'
-import AchievementService from '@/components/achievements/AchievementService'
-import { calculateLevel, getRankForXp } from '@/lib/utils/xp'
-import { SAGA_TITLES } from '@/lib/constants'
+import { calculateLevel } from '@/lib/utils/xp'
 import { celebrateAt, hapticTap } from '@/lib/utils/celebrate'
 
 const NAV_ITEMS = [
@@ -145,14 +143,34 @@ function AppShellFrame({ children }) {
     setShowPwaInstall(false)
   }
 
+  // One-time backup-first localStorage reset so old cached progress/UI state clears cleanly
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const FLAG = 'lokios_fresh_start_20261221'
+    try {
+      if (localStorage.getItem(FLAG)) return
+      const backup = {}
+      const keepPrefixes = ['sb-', 'lokios_cached_user', 'lokios_theme', 'lokios_settings', 'lokios_pwa_dismissed', 'lokios_fresh_start_']
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i)
+        if (!k) continue
+        if (k.startsWith('lokios_') && !keepPrefixes.some((p) => k.startsWith(p))) {
+          backup[k] = localStorage.getItem(k)
+        }
+      }
+      if (Object.keys(backup).length > 0) {
+        localStorage.setItem('lokios_backup_20261221', JSON.stringify(backup))
+        for (const k of Object.keys(backup)) localStorage.removeItem(k)
+      }
+      localStorage.setItem(FLAG, new Date().toISOString())
+      window.dispatchEvent(new CustomEvent('lokios:focus-rules-changed'))
+    } catch {}
+  }, [])
+
   if (!user || !hasMounted) return null
 
   const totalXp = profile?.total_xp || 0
-  const level = profile ? calculateLevel(totalXp) : null
-  const rank = getRankForXp(totalXp)
-  const rankColor = profile ? rank.colorHex : 'var(--accent-primary)'
-  const momentumColor = dailyMomentum?.color || 'var(--accent-primary)'
-  const momentumState = dailyMomentum?.state || 'STEADY'
+  const level = profile ? calculateLevel(totalXp) : 1
 
   const confirmSignOut = () => {
     if (confirm('Are you sure you want to sign out?')) auth.signOut()
@@ -261,19 +279,12 @@ function AppShellFrame({ children }) {
               </nav>
 
               <div className="flex flex-col gap-2.5">
-                <div className="flex items-center justify-between p-3.5 rounded-2xl bg-white/[0.03] border border-white/[0.07]">
+                <div className="flex items-center justify-between p-3.5 rounded-2xl bg-white/[0.04] border border-white/[0.09]">
                   <div className="flex items-center gap-3">
-                    <Flame size={20} color={rankColor} />
-                    <div className="flex flex-col">
-                      <span className="text-[11px] uppercase tracking-[0.12em] font-semibold" style={{ color: rankColor }}>
-                        {profile ? `${rank.code}-Rank` : 'Operator'}
-                      </span>
-                      <span className="font-display font-extrabold text-base text-white">Lv. {level || 1}</span>
-                    </div>
+                    <Flame size={18} color="#d6b97e" />
+                    <span className="font-display font-extrabold text-base text-white">Level {level}</span>
                   </div>
-                  <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wider" style={{ background: `color-mix(in oklab, ${momentumColor} 14%, transparent)`, color: momentumColor, border: `1px solid color-mix(in oklab, ${momentumColor} 35%, transparent)` }}>
-                    {momentumState}
-                  </span>
+                  <span className="text-xs font-mono text-slate-400">{totalXp.toLocaleString()} XP</span>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
@@ -334,13 +345,10 @@ function AppShellFrame({ children }) {
 
         <div className="sidebar-footer">
           <Link href="/xp" className="sidebar-user" style={{ textDecoration: 'none' }}>
-            <Flame size={20} color={rankColor} opacity={0.9} />
+            <Flame size={18} color="#d6b97e" />
             <div className="flex-col">
-              <span className="font-display text-xs font-bold uppercase tracking-wide" style={{ color: rankColor }}>
-                {profile ? `${rank.code}-Rank` : 'Operator'}
-              </span>
-              <span className="font-display text-sm text-primary font-extrabold">Lv. {level || 1}</span>
-              <span className="text-[10px] font-semibold tracking-widest uppercase" style={{ color: momentumColor }}>{momentumState}</span>
+              <span className="font-display text-sm text-primary font-extrabold">Level {level}</span>
+              <span className="text-[11px] font-mono text-muted">{totalXp.toLocaleString()} XP</span>
             </div>
           </Link>
           <button
@@ -368,9 +376,8 @@ function AppShellFrame({ children }) {
       </main>
 
       <XPToastStack events={feedbackEvents} onDismiss={dismissFeedback} />
-      <AchievementService />
       <AppServices />
-      <LevelUpCelebration level={level} rankTitle={SAGA_TITLES[rank.code] || rank.name} />
+      <LevelUpCelebration level={level} rankTitle="" />
 
       {/* Mobile floating dock */}
       <nav className="mobile-nav" aria-label="Primary">
