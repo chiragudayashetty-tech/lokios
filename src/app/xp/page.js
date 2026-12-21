@@ -16,6 +16,7 @@ import { cleanupAllDuplicateXP, fetchAllXpHistory, stripSidMarker } from '@/lib/
 
 import ProgressTabs from '@/components/progress/ProgressTabs'
 import BonusLedger from '@/components/progress/BonusLedger'
+import FeatureLockCard from '@/components/progress/FeatureLockCard'
 import { isBonusXP } from '@/lib/utils/xpRules'
 // 10-Segment LED Meter for Momentum Card (Compact)
 function SegmentedMomentumBar({ percentage = 78 }) {
@@ -345,6 +346,8 @@ export default function XPDashboard() {
             </button>
           </div>
         </div>
+
+        <FeatureLockCard userId={user?.id} totalXp={totalXp} />
 
         {/* ══════════════════════════════════════════════════════════════════
             CARD 1: SAGA & LEVEL HERO CARD (FULLY CENTERED & ENLARGED)

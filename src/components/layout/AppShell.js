@@ -6,45 +6,34 @@ import Link from 'next/link'
 import { useOSSlice } from '@/lib/context/OSContext'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  Building2, Home, Crosshair, Target, CheckSquare,
-  BookOpen, Briefcase, Monitor, User,
-  Menu, X, Shield, Trophy, RefreshCw, LogOut, Download, Mic, Wallet, Award, Snowflake, Sun, Settings
+  Building2, Target, CheckSquare,
+  BookOpen, Menu, X, Trophy, RefreshCw, LogOut, Wallet, Sun, Settings, Flame, Activity
 } from 'lucide-react'
-import IntelExportModal from '@/components/ui/IntelExportModal'
 import XPToastStack from '@/components/ui/XPToastStack'
 import CharacterCapsuleHUD from '@/components/ui/CharacterCapsuleHUD'
 import LevelUpCelebration from '@/components/ui/LevelUpCelebration'
-import GameOverlays from '@/components/game/GameOverlays'
-import WeeklyScorecard from '@/components/game/WeeklyScorecard'
 import AppServices from '@/components/layout/AppServices'
 import RestartLock from '@/components/layout/RestartLock'
 import HiatusScreen from '@/components/layout/HiatusScreen'
 import { isLockedPath, isHiatusDay, isHiatusOpenPath } from '@/lib/utils/restart'
-import MissionOverlays from '@/components/goals/MissionOverlays'
 import AchievementService from '@/components/achievements/AchievementService'
 import { calculateLevel, getRankForXp } from '@/lib/utils/xp'
 import { SAGA_TITLES } from '@/lib/constants'
-import { celebrateAt } from '@/lib/utils/celebrate'
+import { celebrateAt, hapticTap } from '@/lib/utils/celebrate'
 
 const NAV_ITEMS = [
-  { href: '/dashboard', icon: Home, label: 'Home', group: 'Plan' },
-  { href: '/today', icon: Sun, label: 'Today', group: 'Plan' },
-  { href: '/quests', icon: Crosshair, label: 'Focus', group: 'Plan' },
-  { href: '/tasks', icon: CheckSquare, label: 'Tasks', group: 'Plan' },
-  { href: '/goals', icon: Target, label: 'Goals', group: 'Plan' },
-  { href: '/work', icon: Briefcase, label: 'Work log', group: 'Build' },
-  { href: '/speaking', icon: Mic, label: 'Speaking', group: 'Build' },
-  { href: '/budget', icon: Wallet, label: 'Budget', group: 'Build' },
-  { href: '/business', icon: Building2, label: 'Business', group: 'Build' },
-  { href: '/journal', icon: BookOpen, label: 'Journal', group: 'Reflect' },
-  { href: '/portfolio-log', icon: Award, label: 'Portfolio', group: 'Reflect' },
-  { href: '/screen-time', icon: Monitor, label: 'Screen time', group: 'Reflect' },
-  { href: '/xp', icon: Trophy, label: 'Progress', group: 'Reflect' },
-  { href: '/profile', icon: User, label: 'Profile', group: 'Account' },
-  { href: '/settings', icon: Settings, label: 'Settings', group: 'Account' }
+  { href: '/today', icon: Sun, label: 'Today', group: 'Focus' },
+  { href: '/tasks', icon: CheckSquare, label: 'Tasks', group: 'Focus' },
+  { href: '/goals', icon: Target, label: 'Goals', group: 'Focus' },
+  { href: '/check-in', icon: Activity, label: 'Track', group: 'Focus' },
+  { href: '/xp', icon: Trophy, label: 'Progress', group: 'Focus' },
+  { href: '/journal', icon: BookOpen, label: 'Journal', group: 'Focus' },
+  { href: '/budget', icon: Wallet, label: 'Budget', group: 'Money' },
+  { href: '/business', icon: Building2, label: 'Business', group: 'Money' },
+  { href: '/settings', icon: Settings, label: 'Settings', group: 'System' },
 ]
-const NAV_GROUPS = ['Plan', 'Build', 'Reflect', 'Account']
-const DOCK_HREFS = ['/dashboard', '/today', '/tasks', '/goals']
+const NAV_GROUPS = ['Focus', 'Money', 'System']
+const DOCK_HREFS = ['/today', '/tasks', '/goals', '/xp']
 const DOCK_ITEMS = DOCK_HREFS.map(href => NAV_ITEMS.find(item => item.href === href))
 
 const pillSpring = { type: 'spring', stiffness: 520, damping: 38 }
@@ -103,7 +92,6 @@ function AppShellFrame({ children }) {
   const { dailyMomentum, feedbackEvents = [], dismissFeedback } = useOSSlice('xp')
   const { user } = auth
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [exportModalOpen, setExportModalOpen] = useState(false)
 
   // Close mobile menu on Escape key
   useEffect(() => {
@@ -217,8 +205,7 @@ function AppShellFrame({ children }) {
                 <div>
                   <span className="text-[11px] uppercase tracking-[0.14em] text-muted font-semibold block">Menu</span>
                   <div className="flex items-center gap-2">
-                    <div className="logo-text" style={{ fontSize: '1.6rem' }}>ChiragOS</div>
-                    <span className="season-badge season-winter-only"><Snowflake size={11} /> Winter arc</span>
+                    <div className="logo-text" style={{ fontSize: '1.6rem' }}>LokiOS</div>
                   </div>
                 </div>
                 <button
@@ -271,7 +258,7 @@ function AppShellFrame({ children }) {
               <div className="flex flex-col gap-2.5">
                 <div className="flex items-center justify-between p-3.5 rounded-2xl bg-white/[0.03] border border-white/[0.07]">
                   <div className="flex items-center gap-3">
-                    <Shield size={22} color={rankColor} />
+                    <Flame size={20} color={rankColor} />
                     <div className="flex flex-col">
                       <span className="text-[11px] uppercase tracking-[0.12em] font-semibold" style={{ color: rankColor }}>
                         {profile ? `${rank.code}-Rank` : 'Operator'}
@@ -284,14 +271,7 @@ function AppShellFrame({ children }) {
                   </span>
                 </div>
 
-                <div className="menu-grid menu-actions">
-                  <button
-                    onClick={() => { setMobileMenuOpen(false); setExportModalOpen(true) }}
-                    className="flex items-center justify-center gap-2 p-3 bg-amber/10 border border-amber/30 rounded-xl text-amber text-sm font-medium"
-                  >
-                    <Download size={15} />
-                    Report
-                  </button>
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     onClick={() => window.location.reload()}
                     className="flex items-center justify-center gap-2 p-3 bg-white/[0.04] border border-white/[0.08] rounded-xl text-slate-300 text-sm font-medium"
@@ -316,10 +296,9 @@ function AppShellFrame({ children }) {
       {/* Sidebar - Desktop */}
       <aside className="sidebar">
         <div className="sidebar-header">
-          <Link href="/dashboard" className="logo">
-            <span className="logo-text">ChiragOS</span>
-            <span className="season-badge season-winter-only"><Snowflake size={11} /> Winter arc</span>
-            <span className="logo-badge season-off-only">v3</span>
+          <Link href="/today" className="logo">
+            <span className="logo-text">LokiOS</span>
+            <span className="logo-badge">Focus</span>
           </Link>
         </div>
 
@@ -345,8 +324,8 @@ function AppShellFrame({ children }) {
         </nav>
 
         <div className="sidebar-footer">
-          <div className="sidebar-user">
-            <Shield size={24} color={rankColor} opacity={0.8} />
+          <Link href="/xp" className="sidebar-user" style={{ textDecoration: 'none' }}>
+            <Flame size={20} color={rankColor} opacity={0.9} />
             <div className="flex-col">
               <span className="font-display text-xs font-bold uppercase tracking-wide" style={{ color: rankColor }}>
                 {profile ? `${rank.code}-Rank` : 'Operator'}
@@ -354,23 +333,14 @@ function AppShellFrame({ children }) {
               <span className="font-display text-sm text-primary font-extrabold">Lv. {level || 1}</span>
               <span className="text-[10px] font-semibold tracking-widest uppercase" style={{ color: momentumColor }}>{momentumState}</span>
             </div>
-          </div>
-          <div className="grid grid-cols-2 gap-1.5 mt-2">
-            <button
-              onClick={() => setExportModalOpen(true)}
-              className="flex items-center justify-center gap-1.5 p-2 rounded-xl border border-amber/30 bg-amber/10 text-amber hover:bg-amber/20 transition-colors text-xs font-semibold"
-            >
-              <Download size={13} />
-              Export
-            </button>
-            <button
-              onClick={confirmSignOut}
-              className="flex items-center justify-center gap-1.5 p-2 rounded-xl border border-white/[0.06] text-muted hover:text-danger hover:bg-danger/10 transition-colors text-xs font-semibold"
-            >
-              <LogOut size={13} />
-              Sign out
-            </button>
-          </div>
+          </Link>
+          <button
+            onClick={confirmSignOut}
+            className="w-full mt-2 flex items-center justify-center gap-1.5 p-2 rounded-xl border border-white/[0.06] text-muted hover:text-danger hover:bg-danger/10 transition-colors text-xs font-semibold"
+          >
+            <LogOut size={13} />
+            Sign out
+          </button>
         </div>
       </aside>
 
@@ -382,22 +352,14 @@ function AppShellFrame({ children }) {
           key={pathname}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
         >
           {isLockedPath(pathname || '/') ? <RestartLock /> : children}
         </motion.div>
       </main>
 
-      {/* Intel Export & Report Generator Modal */}
-      <IntelExportModal
-        isOpen={exportModalOpen}
-        onClose={() => setExportModalOpen(false)}
-      />
       <XPToastStack events={feedbackEvents} onDismiss={dismissFeedback} />
-      <GameOverlays />
-      <MissionOverlays />
       <AchievementService />
-      <WeeklyScorecard />
       <AppServices />
       <LevelUpCelebration level={level} rankTitle={SAGA_TITLES[rank.code] || rank.name} />
 
@@ -407,7 +369,7 @@ function AppShellFrame({ children }) {
           const isActive = pathname === item.href && !mobileMenuOpen
           const Icon = item.icon
           return (
-            <Link key={item.href} href={item.href} className={`mobile-dock-item ${isActive ? 'is-active' : ''}`} aria-current={isActive ? 'page' : undefined}>
+            <Link key={item.href} href={item.href} onClick={() => hapticTap()} className={`mobile-dock-item ${isActive ? 'is-active' : ''}`} aria-current={isActive ? 'page' : undefined}>
               {isActive && <motion.span layoutId="dock-active-pill" className="mobile-dock-pill" transition={pillSpring} />}
               <Icon size={19} strokeWidth={isActive ? 2.3 : 1.8} />
               <span>{item.label}</span>
@@ -417,7 +379,7 @@ function AppShellFrame({ children }) {
         <button
           type="button"
           className={`mobile-dock-item ${mobileMenuOpen ? 'is-active' : ''}`}
-          onClick={() => setMobileMenuOpen(open => !open)}
+          onClick={() => { hapticTap(); setMobileMenuOpen(open => !open) }}
           aria-expanded={mobileMenuOpen}
         >
           {mobileMenuOpen && <motion.span layoutId="dock-active-pill" className="mobile-dock-pill" transition={pillSpring} />}

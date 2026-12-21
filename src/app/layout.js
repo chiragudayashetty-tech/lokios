@@ -7,6 +7,7 @@ import './game.css'
 import './app-features.css'
 import './round2.css'
 import './tailwind.css'
+import './iphone-opal.css'
 import { Inter, Plus_Jakarta_Sans } from 'next/font/google'
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' })

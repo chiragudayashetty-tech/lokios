@@ -1,102 +1,218 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { Target, Plus, LayoutGrid, GanttChartSquare, Flag } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { Target, Plus, Lock, Trophy, Flag, ChevronDown, ChevronRight, Tag, CheckSquare } from 'lucide-react'
 import AppShell from '@/components/layout/AppShell'
 import WinterLoader from '@/components/ui/WinterLoader'
-import SchemaHint from '@/components/ui/SchemaHint'
 import MissionCard from '@/components/goals/MissionCard'
-import GoalRoadmap from '@/components/goals/GoalRoadmap'
 import MissionForm from '@/components/goals/MissionForm'
 import { useOSSlice } from '@/lib/context/OSContext'
 import { useMilestones } from '@/lib/hooks/useMilestones'
-import { useLocalPref } from '@/lib/hooks/useLocalPref'
 import { getLocalDateStr } from '@/lib/utils/dates'
-import { isActiveGoal, progressOf, deadlineOf } from '@/lib/utils/missions'
+import { progressOf } from '@/lib/utils/missions'
+import {
+  MAX_MONTHLY_GOALS,
+  SUGGESTED_TOPICS,
+  currentMonthKey,
+  monthLabel,
+  getMonthlyGoalStats,
+  getTaskMeta,
+  setGoalTopic,
+} from '@/lib/utils/focusRules'
 
-const FILTERS = [
-  { id: 'active', label: 'Active' },
-  { id: 'main_quest', label: 'Main' },
-  { id: 'side_quest', label: 'Side' },
-  { id: 'long_term', label: 'Long range' },
-  { id: 'weekly', label: 'Weekly' },
-  { id: 'completed', label: 'Completed' },
-  { id: 'failed', label: 'Failed' },
-]
+function endOfMonthStr(monthKey) {
+  const [y, m] = monthKey.split('-').map(Number)
+  const lastDay = new Date(y, m, 0).getDate()
+  return `${monthKey}-${String(lastDay).padStart(2, '0')}`
+}
 
-export default function MissionsPage() {
+export default function GoalsPage() {
+  const { user } = useOSSlice('auth')
   const { goals = [], loading, error, fetchGoals, addGoal } = useOSSlice('goals')
   const { tasks = [] } = useOSSlice('tasks')
   const milestones = useMilestones()
   const today = getLocalDateStr()
-  const [view, setView] = useLocalPref('lokios_goals_view', 'grid', ['grid', 'roadmap'])
-  const [filter, setFilter] = useState('active')
-  const [creating, setCreating] = useState(0) // re-key the form per opening
+  const thisMonth = currentMonthKey(today)
+  const [creating, setCreating] = useState(0)
+  const [showOther, setShowOther] = useState(false)
+  const [tick, setTick] = useState(0)
 
-  const progressById = useMemo(() => new Map(goals.map((g) => [g.id, progressOf(g, milestones.list, tasks)])), [goals, milestones.list, tasks])
+  useEffect(() => {
+    const onChange = () => setTick((n) => n + 1)
+    window.addEventListener('lokios:focus-rules-changed', onChange)
+    return () => window.removeEventListener('lokios:focus-rules-changed', onChange)
+  }, [])
+
+  const meta = useMemo(() => getTaskMeta(user?.id), [user?.id, tick])
+
+  const progressById = useMemo(
+    () => new Map(goals.map((g) => [g.id, progressOf(g, milestones.list, tasks)])),
+    [goals, milestones.list, tasks]
+  )
   const extras = goals.length === 0 || 'why' in goals[0]
 
-  const list = useMemo(() => {
-    const byDeadline = (a, b) => (deadlineOf(a) || '9999').localeCompare(deadlineOf(b) || '9999')
-    if (filter === 'completed') return goals.filter((g) => g.status === 'completed').sort((a, b) => String(b.completed_at || '').localeCompare(String(a.completed_at || '')))
-    if (filter === 'failed') return goals.filter((g) => g.status === 'failed' || g.status === 'cancelled')
-    const active = goals.filter(isActiveGoal)
-    const typeRank = { main_quest: 0, long_term: 1, side_quest: 2, weekly: 3 }
-    if (filter === 'active') return active.sort((a, b) => (typeRank[a.type] ?? 9) - (typeRank[b.type] ?? 9) || byDeadline(a, b))
-    return active.filter((g) => g.type === filter).sort(byDeadline)
-  }, [goals, filter])
+  const stats = useMemo(() => getMonthlyGoalStats(goals, thisMonth), [goals, thisMonth])
+  const monthIds = useMemo(() => new Set(stats.inMonth.map((g) => g.id)), [stats.inMonth])
+  const otherGoals = useMemo(() => goals.filter((g) => !monthIds.has(g.id)), [goals, monthIds])
 
-  const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.id,
-    f.id === 'active' ? goals.filter(isActiveGoal).length
-      : f.id === 'completed' ? goals.filter((g) => g.status === 'completed').length
-        : f.id === 'failed' ? goals.filter((g) => g.status === 'failed' || g.status === 'cancelled').length
-          : goals.filter((g) => isActiveGoal(g) && g.type === f.id).length])), [goals])
+  const atCap = !stats.canAddGoal
 
-  if (error) return <AppShell><div className="page-container"><p className="text-muted">{error}</p><button type="button" className="btn btn-primary" onClick={fetchGoals}>Try again</button></div></AppShell>
-  if (loading && !goals.length) return <AppShell><WinterLoader label="Loading missions" /></AppShell>
+  if (error) {
+    return (
+      <AppShell>
+        <div className="page-container">
+          <p className="text-muted">{error}</p>
+          <button type="button" className="opal-3d-btn" onClick={fetchGoals}>Try again</button>
+        </div>
+      </AppShell>
+    )
+  }
+
+  if (loading && !goals.length) {
+    return <AppShell><WinterLoader label="Loading goals" /></AppShell>
+  }
 
   return (
     <AppShell>
-      <div className="page-container missions-page">
-        <header className="tk-head">
+      <div className="page-container missions-page" style={{ maxWidth: 820 }}>
+        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-5">
           <div>
-            <h1 className="page-title flex items-center gap-3"><Target className="text-amber" /> Missions</h1>
-            <p className="page-subtitle">Big outcomes, broken into milestones you can actually hit.</p>
+            <h1 className="page-title flex items-center gap-2.5">
+              <Target className="text-amber" size={24} /> Goals
+            </h1>
+            <p className="page-subtitle">
+              {monthLabel(thisMonth)} · Max <b>{MAX_MONTHLY_GOALS}</b> end-of-month goals.
+            </p>
           </div>
-          <div className="tk-head-actions">
-            <div className="tk-view" role="tablist" aria-label="View">
-              <button type="button" role="tab" aria-selected={view === 'grid'} className={view === 'grid' ? 'is-on' : ''} onClick={() => setView('grid')}><LayoutGrid size={14} /> Grid</button>
-              <button type="button" role="tab" aria-selected={view === 'roadmap'} className={view === 'roadmap' ? 'is-on' : ''} onClick={() => setView('roadmap')}><GanttChartSquare size={14} /> Roadmap</button>
-            </div>
-            <button type="button" className="btn btn-primary tk-add" onClick={() => setCreating((n) => n + 1)}><Plus size={16} /> Mission</button>
+          <div className="flex items-center gap-2.5">
+            <span className="px-3.5 py-2 rounded-full text-xs font-bold font-mono border border-white/[0.12] bg-white/[0.05] text-slate-200">
+              {stats.activeCount}/{MAX_MONTHLY_GOALS} active
+            </span>
+            <button
+              type="button"
+              disabled={atCap}
+              onClick={() => setCreating((n) => n + 1)}
+              className="opal-3d-btn"
+            >
+              {atCap ? <Lock size={14} /> : <Plus size={16} />}
+              {atCap ? 'Cap 3/3' : 'New goal'}
+            </button>
           </div>
         </header>
 
-        {milestones.missing && <SchemaHint feature="Milestones and the roadmap" />}
-
-        {view === 'roadmap' ? (
-          <GoalRoadmap goals={goals.filter(isActiveGoal)} milestones={milestones.list} progressById={progressById} today={today} />
-        ) : (
-          <>
-            <div className="tk-chips ms-filters" role="tablist">
-              {FILTERS.map((f) => (
-                <button key={f.id} type="button" role="tab" aria-selected={filter === f.id} className={`tk-chip ${filter === f.id ? 'is-on' : ''}`} onClick={() => setFilter(f.id)}>
-                  {f.label} <span className="ms-count">{counts[f.id]}</span>
-                </button>
-              ))}
+        {/* Month-End Trophy Stamp */}
+        {stats.trophyEarned && (
+          <div className="mb-5 opal-3d-card opal-3d-card-accent p-4 flex items-center gap-3.5">
+            <div className="opal-gem" style={{ width: 48, height: 48 }}>
+              <img
+                src="/images/trophy-emblem.jpg"
+                alt="Month-End Trophy Stamp"
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              />
             </div>
-            {list.length === 0 ? (
-              <div className="tb-empty ms-empty">
-                <div className="tb-empty-art"><Flag size={22} /></div>
-                <p>{filter === 'completed' ? 'No completed missions yet — the first one is the hardest.' : filter === 'failed' ? 'Nothing failed. Keep it that way.' : 'No missions here yet.'}</p>
-                {!['completed', 'failed'].includes(filter) && <button type="button" className="tb-empty-cta" onClick={() => setCreating((n) => n + 1)}><Plus size={13} /> Create a mission</button>}
+            <div>
+              <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#d6b97e]">
+                Month-End Trophy Stamp · {monthLabel(thisMonth)}
               </div>
-            ) : (
-              <div className="ms-grid">
-                {list.map((g) => <MissionCard key={g.id} goal={g} progress={progressById.get(g.id) || 0} milestones={milestones.list} tasks={tasks} today={today} />)}
+              <div className="font-display font-bold text-base text-white">
+                3/3 Goals Conquered
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Current month's 3 goals */}
+        {stats.inMonth.length === 0 ? (
+          <div className="opal-3d-card p-8 text-center flex flex-col items-center gap-3">
+            <div className="opal-gem"><Flag size={18} color="#d6b97e" /></div>
+            <p className="text-sm text-slate-300 max-w-xs">
+              No goals set for {monthLabel(thisMonth)} yet. Pick up to 3 outcomes worth finishing.
+            </p>
+            <button type="button" className="opal-3d-btn" onClick={() => setCreating((n) => n + 1)}>
+              <Plus size={15} /> Add goal 1 of 3
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {stats.inMonth.map((g) => {
+              const pct = Math.max(0, Math.min(100, Math.round(progressById.get(g.id) || 0)))
+              const linked = tasks.filter((t) => t.goal_id === g.id)
+              const linkedDone = linked.filter((t) => t.status === 'completed').length
+              const gTopic = meta.goalTopics?.[g.id] || ''
+
+              return (
+                <div key={g.id} className="opal-3d-card p-4 flex flex-col gap-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <Link href={`/goals/${g.id}`} className="font-display font-bold text-base text-white leading-snug hover:text-[#d6b97e] transition-colors">
+                      {g.title}
+                    </Link>
+                    <span className="text-xs font-mono font-bold text-white shrink-0">{pct}%</span>
+                  </div>
+
+                  {/* Minimal metallic progress bar */}
+                  <div className="opal-xp-track">
+                    <div
+                      className="opal-xp-fill"
+                      style={{
+                        width: `${Math.max(3, pct)}%`,
+                        transition: 'width 520ms cubic-bezier(0.22, 1, 0.36, 1)',
+                      }}
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-300">
+                      <Tag size={11} className="text-[#d6b97e]" />
+                      <select
+                        value={gTopic}
+                        onChange={(e) => setGoalTopic(user?.id, g.id, e.target.value)}
+                        className="rounded-lg bg-white/[0.06] border border-white/[0.1] px-2 py-1 text-[11px] text-white focus:outline-none focus:border-[#d6b97e]/60"
+                      >
+                        <option value="">Topic…</option>
+                        {SUGGESTED_TOPICS.map((t) => (
+                          <option key={t} value={t}>{t}</option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <span className="inline-flex items-center gap-1 text-[11px] text-slate-300 font-mono">
+                      <CheckSquare size={12} className="text-emerald-400" />
+                      {linkedDone}/{linked.length} tasks
+                    </span>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+
+        {/* Existing goals from other months */}
+        {otherGoals.length > 0 && (
+          <div className="mt-6 pt-4 border-t border-white/[0.08]">
+            <button
+              type="button"
+              onClick={() => setShowOther((v) => !v)}
+              className="opal-tap flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400 hover:text-white"
+            >
+              {showOther ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              Other / past goals ({otherGoals.length})
+            </button>
+            {showOther && (
+              <div className="ms-grid mt-3">
+                {otherGoals.map((g) => (
+                  <MissionCard
+                    key={g.id}
+                    goal={g}
+                    progress={progressById.get(g.id) || 0}
+                    milestones={milestones.list}
+                    tasks={tasks}
+                    today={today}
+                  />
+                ))}
               </div>
             )}
-          </>
+          </div>
         )}
 
         <MissionForm
@@ -105,9 +221,14 @@ export default function MissionsPage() {
           extras={extras}
           onClose={() => setCreating(0)}
           onSave={async (payload) => {
-            let res = await addGoal(payload)
-            if (res?.error && 'why' in payload && /why|cover|column/i.test(res.error.message || '')) {
-              const basics = { ...payload } // round-2 columns missing → save the basics
+            if (atCap) return { error: { message: `Monthly cap reached (${MAX_MONTHLY_GOALS}/${MAX_MONTHLY_GOALS}).` } }
+            const withMonthEnd = {
+              ...payload,
+              deadline: payload.deadline || endOfMonthStr(thisMonth),
+            }
+            let res = await addGoal(withMonthEnd)
+            if (res?.error && 'why' in withMonthEnd && /why|cover|column/i.test(res.error.message || '')) {
+              const basics = { ...withMonthEnd }
               delete basics.why
               delete basics.cover
               res = await addGoal(basics)

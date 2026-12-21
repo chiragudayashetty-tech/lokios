@@ -19,7 +19,7 @@ export default function NextUpHero({ item, busy, onDone, onSkip, leftCount, allD
       <section className="nu nu--clear">
         <div className="nu-kicker"><Sparkles size={13} /> Next up</div>
         <h2 className="nu-title">Everything done today.</h2>
-        <p className="nu-sub">Close the loop with a 20-second review.</p>
+        <p className="nu-sub">{onReview ? 'Close the loop with a 20-second review.' : 'Enjoy your win — streak locked.'}</p>
         {onReview && <button type="button" className="btn btn-primary nu-cta" onClick={onReview}><Moon size={16} /> Review the day</button>}
       </section>
     )
