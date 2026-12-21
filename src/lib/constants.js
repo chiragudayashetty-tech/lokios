@@ -30,32 +30,6 @@ export const RANK_CONFIG = {
   VIII:   { code: 'VIII',   name: 'Beyond', minXp: 490050, maxXp: 99999999, minLvl: 100, maxLvl: 999, icon: '∞', color: '#FFFFFF' }
 };
 
-export const SAGA_TITLES = {
-  Fallen: 'The Fallen',
-  I: 'The Awakening',
-  II: 'The Discipline Rebuild',
-  III: 'The Spark',
-  IV: 'The Architect',
-  V: 'The King',
-  VI: 'The Empire',
-  VII: 'The Legacy',
-  VIII: 'Beyond',
-};
-
-export const SAGA_IMAGES = {
-  Fallen: '/sagas/discipline-rebuild.png',
-  I: '/sagas/Awakening.png',
-  Awakening: '/sagas/Awakening.png',
-  II: '/sagas/discipline-rebuild.png',
-  III: '/sagas/the-spark.png',
-  IV: '/sagas/the-architect.png',
-  V: '/sagas/the-king.png',
-  VI: '/sagas/the-empire.png',
-  VII: '/sagas/the-legacy.png',
-  VIII: '/sagas/Beyond.png',
-  Beyond: '/sagas/Beyond.png',
-};
-
 export const ARC_CONFIG = [
   { rank: 'I',       name: 'The Awakening',          title: 'The Awakening',          flavor: 'The moment I stopped drifting and chose the life I wanted to build.', minLvl: 1, maxLvl: 10 },
   { rank: 'II',      name: 'The Discipline Rebuild', title: 'The Discipline Rebuild', flavor: 'I rebuilt my mind, habits, and identity one day at a time.', minLvl: 11, maxLvl: 17 },

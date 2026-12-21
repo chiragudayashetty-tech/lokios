@@ -2,7 +2,6 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { calculateLevel, getRankForXp } from '@/lib/utils/xp'
-import { SAGA_TITLES } from '@/lib/constants'
 import { statLevels } from '@/lib/utils/profileStats'
 import { ACHIEVEMENTS, RARITY } from '@/lib/achievements'
 import StatsRadar from '@/components/profile/StatsRadar'
@@ -45,7 +44,7 @@ export default async function PublicProfilePage({ params }) {
         <section className="pf-hero">
           <div className="pf-avatar pub-avatar">{p.avatar_url ? <img src={p.avatar_url} alt="" /> : <span>{initials(p.name)}</span>}</div>
           <div className="pf-hero-text">
-            <span className="pf-saga">{SAGA_TITLES[rank.code] || rank.name}</span>
+            <span className="pf-saga">Level {level}</span>
             <h1 className="pf-name">{p.name}</h1>
             <div className="pf-chips">
               <span className="pf-chip is-level">Lv. {level}</span>

@@ -8,7 +8,6 @@ import WinterLoader from '@/components/ui/WinterLoader'
 import SchemaHint from '@/components/ui/SchemaHint'
 import Ring from '@/components/ui/Ring'
 import StatsRadar from '@/components/profile/StatsRadar'
-import TrophyCase from '@/components/profile/TrophyCase'
 import BlueprintCards from '@/components/profile/BlueprintCards'
 import PublicShareCard from '@/components/profile/PublicShareCard'
 import { useOSSlice } from '@/lib/context/OSContext'
@@ -17,7 +16,6 @@ import { useAchievements } from '@/lib/hooks/useAchievements'
 import { createClient } from '@/lib/supabase/client'
 import { fetchAllXpHistory } from '@/lib/utils/xpFallback'
 import { calculateLevel, getRankForXp, xpToNextLevel } from '@/lib/utils/xp'
-import { SAGA_TITLES } from '@/lib/constants'
 import { statLevels } from '@/lib/utils/profileStats'
 import { isActiveGoal, progressOf, typeLabel } from '@/lib/utils/missions'
 import { useMilestones } from '@/lib/hooks/useMilestones'
@@ -137,7 +135,7 @@ export default function ProfilePage() {
             {uploading && <span className="pf-uploading">Uploading…</span>}
           </div>
           <div className="pf-hero-text">
-            <span className="pf-saga">{SAGA_TITLES[rank.code] || rank.name}</span>
+            <span className="pf-saga">Level {level}</span>
             <h1 className="pf-name">{name}</h1>
             <div className="pf-chips">
               <span className="pf-chip is-level">Lv. {level}</span>
@@ -176,7 +174,6 @@ export default function ProfilePage() {
           </div>
         </div>
 
-        <TrophyCase />
 
         <PublicShareCard profile={profile} userId={user?.id} fallbackName={name} onSaved={fetchProfile} />
 

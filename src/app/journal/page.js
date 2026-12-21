@@ -10,7 +10,6 @@ import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { getLocalDateStr, formatDate, getStartOfWeek, getEndOfWeek, getDebriefSortTime } from '@/lib/utils/dates'
 import { evaluateProtocolAutoFail } from '@/lib/utils/protocolAutoFail'
-import DebriefRecap from '@/components/game/DebriefRecap'
 import StaleReview from '@/components/braindump/StaleReview'
 import { awardDebrief } from '@/lib/utils/gamification'
 import {
@@ -681,16 +680,6 @@ export default function JournalPage() {
                       <ChevronRight size={13} />
                     </button>
                   </div>
-
-                  <DebriefRecap
-                    weekStart={(() => { const t = new Date(); t.setDate(t.getDate() + debriefWeekOffset * 7); return getLocalDateStr(getStartOfWeek(t)) })()}
-                    onAutofill={(w, f) => {
-                      setWins(prev => prev.trim() ? `${prev.trim()}
-${w}` : w)
-                      setFails(prev => prev.trim() ? `${prev.trim()}
-${f}` : f)
-                    }}
-                  />
 
                   {debriefWeekOffset === 0 && <StaleReview compact />}
 
