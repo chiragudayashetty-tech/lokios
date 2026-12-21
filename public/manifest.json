@@ -1,11 +1,11 @@
 {
-  "name": "ChiragOS",
-  "short_name": "ChiragOS",
-  "description": "Your Personal Operating System — Track quests, build habits, level up your life.",
-  "start_url": "/dashboard",
+  "name": "LokiOS",
+  "short_name": "LokiOS",
+  "description": "Minimal operating system for focus, habits, and daily momentum.",
+  "start_url": "/today",
   "display": "standalone",
-  "background_color": "#050A14",
-  "theme_color": "#67E8F9",
+  "background_color": "#07070a",
+  "theme_color": "#07070a",
   "orientation": "portrait",
   "categories": ["productivity", "lifestyle"],
   "icons": [

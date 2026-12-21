@@ -14,22 +14,22 @@ const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'sw
 const jakarta = Plus_Jakarta_Sans({ subsets: ['latin'], weight: ['500', '600', '700', '800'], variable: '--font-jakarta', display: 'swap' })
 
 export const metadata = {
-  title: 'ChiragOS',
-  description: 'A private operating system for focus, execution, and discipline.',
+  title: 'LokiOS',
+  description: 'A minimal operating system for focus, execution, and discipline.',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'ChiragOS',
+    title: 'LokiOS',
   },
   icons: {
     icon: '/icons/icon-192.png',
-    apple: '/icons/icon-192.png',
+    apple: '/icons/apple-touch-icon.png',
   },
 }
 
 export const viewport = {
-  themeColor: '#050a14',
+  themeColor: '#07070a',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
