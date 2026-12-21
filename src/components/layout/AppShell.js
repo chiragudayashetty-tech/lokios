@@ -4,11 +4,8 @@ import { useState, useEffect, useRef, createContext, useContext, useSyncExternal
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 import { useOSSlice } from '@/lib/context/OSContext'
-import { motion, AnimatePresence } from 'framer-motion'
-import {
-  Building2, Target, CheckSquare,
-  BookOpen, Menu, X, Trophy, RefreshCw, LogOut, Wallet, Sun, Settings, Flame, Activity
-} from 'lucide-react'
+import { motion } from 'framer-motion'
+import { Target, CheckSquare, Wallet, StickyNote, Sun, Settings, LogOut, Flame } from 'lucide-react'
 import XPToastStack from '@/components/ui/XPToastStack'
 import CharacterCapsuleHUD from '@/components/ui/CharacterCapsuleHUD'
 import LevelUpCelebration from '@/components/ui/LevelUpCelebration'
@@ -17,51 +14,39 @@ import RestartLock from '@/components/layout/RestartLock'
 import HiatusScreen from '@/components/layout/HiatusScreen'
 import { isLockedPath, isHiatusDay, isHiatusOpenPath } from '@/lib/utils/restart'
 import { calculateLevel } from '@/lib/utils/xp'
-import { celebrateAt, hapticTap } from '@/lib/utils/celebrate'
+import { hapticTap } from '@/lib/utils/celebrate'
 
 const NAV_ITEMS = [
-  { href: '/today', icon: Sun, label: 'Today', group: 'Focus' },
-  { href: '/tasks', icon: CheckSquare, label: 'Tasks', group: 'Focus' },
-  { href: '/goals', icon: Target, label: 'Goals', group: 'Focus' },
-  { href: '/check-in', icon: Activity, label: 'Track', group: 'Focus' },
-  { href: '/xp', icon: Trophy, label: 'Progress', group: 'Focus' },
-  { href: '/journal', icon: BookOpen, label: 'Journal', group: 'Focus' },
-  { href: '/budget', icon: Wallet, label: 'Budget', group: 'Money' },
-  { href: '/business', icon: Building2, label: 'Business', group: 'Money' },
+  { href: '/today', icon: Sun, label: 'Today', group: 'Core' },
+  { href: '/tasks', icon: CheckSquare, label: 'Tasks', group: 'Core' },
+  { href: '/budget', icon: Wallet, label: 'Budget', group: 'Core' },
+  { href: '/goals', icon: Target, label: 'Goals', group: 'Core' },
+  { href: '/notes', icon: StickyNote, label: 'Notes', group: 'Core' },
   { href: '/settings', icon: Settings, label: 'Settings', group: 'System' },
 ]
-const NAV_GROUPS = ['Focus', 'Money', 'System']
-const DOCK_HREFS = ['/today', '/tasks', '/goals', '/xp']
-const DOCK_ITEMS = DOCK_HREFS.map(href => NAV_ITEMS.find(item => item.href === href))
+const NAV_GROUPS = ['Core', 'System']
+const DOCK_ITEMS = NAV_ITEMS.filter((i) => i.group === 'Core')
 
-const pillSpring = { type: 'spring', stiffness: 520, damping: 38 }
+const pillSpring = { type: 'spring', stiffness: 460, damping: 36 }
 
-// False during SSR and hydration, true afterwards. The auth hook seeds the user from
-// localStorage on the client, so rendering the shell before mount mismatches the server HTML.
 const noopSubscribe = () => () => {}
 function useHasMounted() {
   return useSyncExternalStore(noopSubscribe, () => true, () => false)
 }
 
-// Routes that render without the app chrome.
-const CHROMELESS = [/^\/$/, /^\/login/, /^\/p\//, /^\/auth\//, /^\/report/]
+const CHROMELESS = [/^\/$/, /^\/login/, /^\/p\//, /^\/auth\//]
 const ShellContext = createContext(false)
 
-/**
- * Mounted once in the root layout so the sidebar, HUD and dock persist across
- * navigation (no remount flicker, and the active pill can glide between routes).
- */
 export function PersistentShell({ children }) {
   const pathname = usePathname() || '/'
   const hasMounted = useHasMounted()
   const [hiatus, setHiatus] = useState(() => isHiatusDay())
-  // Re-check so an open tab locks and unlocks by itself
   useEffect(() => {
     const t = setInterval(() => setHiatus(isHiatusDay()), 1000)
     return () => clearInterval(t)
   }, [])
-  const chromeless = CHROMELESS.some(rx => rx.test(pathname))
-  if (!chromeless || pathname.startsWith('/report')) {
+  const chromeless = CHROMELESS.some((rx) => rx.test(pathname))
+  if (!chromeless) {
     if (!hasMounted) return null
     if (hiatus && !isHiatusOpenPath(pathname)) return <HiatusScreen />
   }
@@ -73,7 +58,6 @@ export function PersistentShell({ children }) {
   )
 }
 
-/** Pages still wrap themselves in <AppShell>; inside the persistent shell it is a pass-through. */
 export default function AppShell({ children }) {
   const insideShell = useContext(ShellContext)
   if (insideShell) return children
@@ -84,66 +68,17 @@ function AppShellFrame({ children }) {
   const pathname = usePathname()
   const mainRef = useRef(null)
   const hasMounted = useHasMounted()
-  // Slice subscriptions: the always-mounted shell ignores habit/task/journal updates
   const auth = useOSSlice('auth')
   const { profile } = useOSSlice('profile')
   const { dailyMomentum, feedbackEvents = [], dismissFeedback } = useOSSlice('xp')
   const { user } = auth
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
-  // Close mobile menu on Escape key
   useEffect(() => {
-    const handleEsc = (e) => {
-      if (e.key === 'Escape') setMobileMenuOpen(false)
-    }
-    window.addEventListener('keydown', handleEsc)
-    return () => window.removeEventListener('keydown', handleEsc)
-  }, [])
-
-  // The shell persists across routes, so reset scroll and close the menu on navigation
-  useEffect(() => {
-    setMobileMenuOpen(false)
     mainRef.current?.scrollTo?.(0, 0)
     window.scrollTo(0, 0)
   }, [pathname])
 
-  // Any control marked data-celebrate fires confetti from the tap point
-  useEffect(() => {
-    const onClick = (e) => {
-      if (e.target.closest?.('[data-celebrate]')) celebrateAt(e.clientX, e.clientY)
-    }
-    document.addEventListener('click', onClick, true)
-    return () => document.removeEventListener('click', onClick, true)
-  }, [])
-
-  // Lock background scroll while the mobile menu sheet is open
-  useEffect(() => {
-    if (!mobileMenuOpen) return
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => { document.body.style.overflow = previous }
-  }, [mobileMenuOpen])
-
-  // PWA INSTALL BANNER LOGIC
-  const [showPwaInstall, setShowPwaInstall] = useState(false)
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream
-    const isSafari = /Safari/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent)
-    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone
-    const hasDismissed = localStorage.getItem('lokios_pwa_dismissed')
-
-    if (isIos && isSafari && !isStandalone && !hasDismissed) {
-      setShowPwaInstall(true)
-    }
-  }, [])
-
-  const dismissPwa = () => {
-    localStorage.setItem('lokios_pwa_dismissed', 'true')
-    setShowPwaInstall(false)
-  }
-
-  // One-time backup-first localStorage reset so old cached progress/UI state clears cleanly
+  // One-time backup-first localStorage reset so old cached progress clears cleanly
   useEffect(() => {
     if (typeof window === 'undefined') return
     const FLAG = 'lokios_fresh_start_20261221'
@@ -169,171 +104,45 @@ function AppShellFrame({ children }) {
 
   if (!user || !hasMounted) return null
 
-  const totalXp = profile?.total_xp || 0
-  const level = profile ? calculateLevel(totalXp) : 1
+  const totalXp = Math.max(0, Number(profile?.total_xp) || 0)
+  const level = calculateLevel(totalXp)
 
   const confirmSignOut = () => {
-    if (confirm('Are you sure you want to sign out?')) auth.signOut()
+    if (confirm('Sign out of LokiOS?')) auth.signOut()
+  }
+
+  const isRouteActive = (href) => {
+    if (href === '/budget') return pathname === '/budget' || pathname === '/business'
+    return pathname === href || (href !== '/today' && pathname?.startsWith(`${href}/`))
   }
 
   return (
     <div className="app-shell">
-      {/* PWA Install Banner */}
-      {showPwaInstall && (
-        <div className="pwa-install-banner">
-          <div className="pwa-install-banner-icon">📱</div>
-          <div className="pwa-install-banner-text">
-            <div className="pwa-install-banner-title">Install App</div>
-            <div className="pwa-install-banner-subtitle">Tap Share → Add to Home Screen</div>
-          </div>
-          <button className="pwa-install-banner-close" onClick={dismissPwa} aria-label="Dismiss install banner">
-            <X size={16} />
-          </button>
-        </div>
-      )}
-
-      {/* Mobile menu sheet */}
-      <AnimatePresence>
-        {mobileMenuOpen && (
-          <motion.div
-            key="mobile-menu"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 flex flex-col px-5 overflow-y-auto"
-            style={{
-              zIndex: 990, // below the dock (1000) so it stays tappable
-              background: 'rgba(7, 6, 13, 0.9)',
-              backdropFilter: 'blur(30px) saturate(140%)',
-              WebkitBackdropFilter: 'blur(30px) saturate(140%)',
-              paddingTop: 'max(28px, env(safe-area-inset-top))',
-              paddingBottom: 'calc(110px + env(safe-area-inset-bottom))'
-            }}
-            onClick={(e) => { if (e.target === e.currentTarget) setMobileMenuOpen(false) }}
-          >
-            <motion.div
-              className="flex flex-col gap-6 max-w-md mx-auto w-full"
-              initial={{ y: 24, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: 16, opacity: 0 }}
-              transition={{ type: 'spring', stiffness: 360, damping: 32 }}
-            >
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-[11px] uppercase tracking-[0.14em] text-muted font-semibold block">Menu</span>
-                  <div className="flex items-center gap-2.5">
-                    <img
-                      src="/icons/icon-192.png"
-                      alt="LokiOS"
-                      className="w-8 h-8 rounded-xl border border-white/15 object-cover"
-                    />
-                    <div className="logo-text" style={{ fontSize: '1.5rem' }}>LokiOS</div>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-slate-300"
-                  aria-label="Close menu"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              <nav className="mobile-menu-groups">
-                {NAV_GROUPS.map((group, groupIndex) => (
-                  <div key={group}>
-                    <span className="mobile-menu-group-label">{group}</span>
-                    <div className="menu-grid">
-                      {NAV_ITEMS.filter(item => item.group === group).map((item, i) => {
-                        const isActive = pathname === item.href
-                        const Icon = item.icon
-                        return (
-                          <motion.div
-                            key={item.href}
-                            initial={{ opacity: 0, y: 12, scale: 0.96 }}
-                            animate={{ opacity: 1, y: 0, scale: 1 }}
-                            transition={{ delay: 0.04 * (groupIndex * 3 + i), type: 'spring', stiffness: 400, damping: 30 }}
-                          >
-                            <Link href={item.href} onClick={() => setMobileMenuOpen(false)}>
-                              <div className={`flex items-center gap-3 p-3 rounded-2xl border transition-colors active:scale-95 ${
-                                isActive
-                                  ? 'text-white border-amber/40 bg-amber/15'
-                                  : 'bg-white/[0.03] text-slate-300 border-white/[0.06]'
-                              }`}>
-                                <div
-                                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isActive ? 'text-white' : 'bg-white/5 text-slate-400'}`}
-                                  style={isActive ? { background: 'var(--accent-gradient)', boxShadow: '0 6px 16px -6px var(--accent-glow)' } : undefined}
-                                >
-                                  <Icon size={18} strokeWidth={isActive ? 2.2 : 1.8} />
-                                </div>
-                                <span className="font-display font-semibold text-sm truncate">{item.label}</span>
-                              </div>
-                            </Link>
-                          </motion.div>
-                        )
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </nav>
-
-              <div className="flex flex-col gap-2.5">
-                <div className="flex items-center justify-between p-3.5 rounded-2xl bg-white/[0.04] border border-white/[0.09]">
-                  <div className="flex items-center gap-3">
-                    <Flame size={18} color="#d6b97e" />
-                    <span className="font-display font-extrabold text-base text-white">Level {level}</span>
-                  </div>
-                  <span className="text-xs font-mono text-slate-400">{totalXp.toLocaleString()} XP</span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    onClick={() => window.location.reload()}
-                    className="flex items-center justify-center gap-2 p-3 bg-white/[0.04] border border-white/[0.08] rounded-xl text-slate-300 text-sm font-medium"
-                  >
-                    <RefreshCw size={15} />
-                    Sync
-                  </button>
-                  <button
-                    onClick={confirmSignOut}
-                    className="flex items-center justify-center gap-2 p-3 bg-rose-500/10 border border-rose-500/25 rounded-xl text-rose-300 text-sm font-medium"
-                  >
-                    <LogOut size={15} />
-                    Sign out
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Sidebar - Desktop */}
+      {/* Desktop Sidebar */}
       <aside className="sidebar">
         <div className="sidebar-header">
           <Link href="/today" className="logo" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <img
               src="/icons/icon-192.png"
               alt="LokiOS"
-              style={{ width: 32, height: 32, borderRadius: 10, border: '1px solid rgba(255,255,255,0.14)', objectFit: 'cover' }}
+              style={{ width: 30, height: 30, borderRadius: 9, border: '1px solid rgba(255,255,255,0.12)', objectFit: 'cover' }}
             />
             <span className="logo-text">LokiOS</span>
           </Link>
         </div>
 
         <nav className="nav-list">
-          {NAV_GROUPS.map(group => (
+          {NAV_GROUPS.map((group) => (
             <div key={group} className="flex flex-col gap-0.5">
               <span className="nav-group-label">{group}</span>
-              {NAV_ITEMS.filter(item => item.group === group).map((item) => {
-                const isActive = pathname === item.href
+              {NAV_ITEMS.filter((item) => item.group === group).map((item) => {
+                const isActive = isRouteActive(item.href)
                 const Icon = item.icon
                 return (
                   <Link key={item.href} href={item.href}>
                     <div className={`nav-item ${isActive ? 'active' : ''}`}>
                       {isActive && <motion.span layoutId="sidebar-active-pill" className="nav-active-pill" transition={pillSpring} />}
-                      <Icon size={18} strokeWidth={isActive ? 2.1 : 1.7} color={isActive ? 'var(--accent-primary)' : 'currentColor'} />
+                      <Icon size={18} strokeWidth={isActive ? 2.1 : 1.7} />
                       <span>{item.label}</span>
                     </div>
                   </Link>
@@ -345,15 +154,15 @@ function AppShellFrame({ children }) {
 
         <div className="sidebar-footer">
           <Link href="/xp" className="sidebar-user" style={{ textDecoration: 'none' }}>
-            <Flame size={18} color="#d6b97e" />
+            <Flame size={17} color="#fb923c" />
             <div className="flex-col">
-              <span className="font-display text-sm text-primary font-extrabold">Level {level}</span>
-              <span className="text-[11px] font-mono text-muted">{totalXp.toLocaleString()} XP</span>
+              <span className="text-sm font-semibold text-white">Level {level}</span>
+              <span className="text-[11px] text-zinc-400 tabular-nums">{totalXp.toLocaleString()} XP</span>
             </div>
           </Link>
           <button
             onClick={confirmSignOut}
-            className="w-full mt-2 flex items-center justify-center gap-1.5 p-2 rounded-xl border border-white/[0.06] text-muted hover:text-danger hover:bg-danger/10 transition-colors text-xs font-semibold"
+            className="w-full mt-2 flex items-center justify-center gap-1.5 p-2 rounded-xl border border-white/[0.07] text-zinc-400 hover:text-rose-300 transition-colors text-xs font-medium"
           >
             <LogOut size={13} />
             Sign out
@@ -361,15 +170,14 @@ function AppShellFrame({ children }) {
         </div>
       </aside>
 
-      {/* Main Content Area */}
+      {/* Main Content */}
       <main className="main-content" ref={mainRef}>
         <CharacterCapsuleHUD profile={profile} dailyMomentum={dailyMomentum} />
-        {/* Opacity-only fade: a transform here would trap position:fixed modals inside pages */}
         <motion.div
           key={pathname}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
         >
           {isLockedPath(pathname || '/') ? <RestartLock /> : children}
         </motion.div>
@@ -379,31 +187,25 @@ function AppShellFrame({ children }) {
       <AppServices />
       <LevelUpCelebration level={level} rankTitle="" />
 
-      {/* Mobile floating dock */}
+      {/* Mobile Floating 5-Tab Dock */}
       <nav className="mobile-nav" aria-label="Primary">
         {DOCK_ITEMS.map((item) => {
-          const isActive = pathname === item.href && !mobileMenuOpen
+          const isActive = isRouteActive(item.href)
           const Icon = item.icon
           return (
-            <Link key={item.href} href={item.href} onClick={() => hapticTap()} className={`mobile-dock-item ${isActive ? 'is-active' : ''}`} aria-current={isActive ? 'page' : undefined}>
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={() => hapticTap()}
+              className={`mobile-dock-item ${isActive ? 'is-active' : ''}`}
+              aria-current={isActive ? 'page' : undefined}
+            >
               {isActive && <motion.span layoutId="dock-active-pill" className="mobile-dock-pill" transition={pillSpring} />}
-              <Icon size={19} strokeWidth={isActive ? 2.3 : 1.8} />
+              <Icon size={19} strokeWidth={isActive ? 2.2 : 1.75} />
               <span>{item.label}</span>
             </Link>
           )
         })}
-        <button
-          type="button"
-          className={`mobile-dock-item ${mobileMenuOpen ? 'is-active' : ''}`}
-          onClick={() => { hapticTap(); setMobileMenuOpen(open => !open) }}
-          aria-expanded={mobileMenuOpen}
-        >
-          {mobileMenuOpen && <motion.span layoutId="dock-active-pill" className="mobile-dock-pill" transition={pillSpring} />}
-          <motion.span animate={{ rotate: mobileMenuOpen ? 90 : 0 }} transition={{ type: 'spring', stiffness: 400, damping: 20 }} style={{ display: 'flex' }}>
-            {mobileMenuOpen ? <X size={19} strokeWidth={2.3} /> : <Menu size={19} strokeWidth={1.8} />}
-          </motion.span>
-          <span>{mobileMenuOpen ? 'Close' : 'More'}</span>
-        </button>
       </nav>
     </div>
   )

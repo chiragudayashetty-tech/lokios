@@ -6,6 +6,7 @@ import AppShell from '@/components/layout/AppShell'
 import WinterLoader from '@/components/ui/WinterLoader'
 import SchemaHint from '@/components/ui/SchemaHint'
 import SubscriptionsPanel from '@/components/budget/SubscriptionsPanel'
+import BudgetModeSwitch from '@/components/budget/BudgetModeSwitch'
 import { useOSSlice } from '@/lib/context/OSContext'
 import { getLocalDateStr } from '@/lib/utils/dates'
 import { isMissingSchema } from '@/lib/utils/schema'
@@ -95,6 +96,7 @@ export default function BusinessExpensesPage() {
   return (
     <AppShell>
       <div className="page-container bx-page">
+        <BudgetModeSwitch />
         <header className="tk-head">
           <div>
             <h1 className="page-title flex items-center gap-3"><Building2 className="text-amber" /> Business expenses</h1>

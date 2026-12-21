@@ -190,6 +190,7 @@ export function getTaskMeta(userId) {
     bonusAwarded: base.bonusAwarded || {}, // taskId -> true
     topics: base.topics || {},             // taskId -> topic string
     goalTopics: base.goalTopics || {},     // goalId -> topic string
+    dueTimes: base.dueTimes || {},         // taskId -> HH:mm single timing
   }
 }
 
