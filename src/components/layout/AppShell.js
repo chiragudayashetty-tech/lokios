@@ -204,8 +204,13 @@ function AppShellFrame({ children }) {
               <div className="flex items-center justify-between">
                 <div>
                   <span className="text-[11px] uppercase tracking-[0.14em] text-muted font-semibold block">Menu</span>
-                  <div className="flex items-center gap-2">
-                    <div className="logo-text" style={{ fontSize: '1.6rem' }}>LokiOS</div>
+                  <div className="flex items-center gap-2.5">
+                    <img
+                      src="/icons/icon-192.png"
+                      alt="LokiOS"
+                      className="w-8 h-8 rounded-xl border border-white/15 object-cover"
+                    />
+                    <div className="logo-text" style={{ fontSize: '1.5rem' }}>LokiOS</div>
                   </div>
                 </div>
                 <button
@@ -296,9 +301,13 @@ function AppShellFrame({ children }) {
       {/* Sidebar - Desktop */}
       <aside className="sidebar">
         <div className="sidebar-header">
-          <Link href="/today" className="logo">
+          <Link href="/today" className="logo" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <img
+              src="/icons/icon-192.png"
+              alt="LokiOS"
+              style={{ width: 32, height: 32, borderRadius: 10, border: '1px solid rgba(255,255,255,0.14)', objectFit: 'cover' }}
+            />
             <span className="logo-text">LokiOS</span>
-            <span className="logo-badge">Focus</span>
           </Link>
         </div>
 

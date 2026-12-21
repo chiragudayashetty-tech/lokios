@@ -32,7 +32,7 @@ const nextConfig = {
     return [
       {
         source: '/habits',
-        destination: '/quests',
+        destination: '/today',
         permanent: true,
       },
     ]
