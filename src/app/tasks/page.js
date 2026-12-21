@@ -3,23 +3,23 @@
 import { useEffect, useMemo, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  CheckSquare, Plus, Check, Lock, Sparkles, Trash2,
-  ChevronDown, ChevronRight, StickyNote, AlertTriangle, ListTodo, Target, Tag
+  Plus, Check, Lock, Trash2, LayoutGrid, List,
+  ChevronDown, ChevronRight, Clock, Target, Tag
 } from 'lucide-react'
 import AppShell from '@/components/layout/AppShell'
 import WinterLoader from '@/components/ui/WinterLoader'
-import TopicNotes from '@/components/tasks/TopicNotes'
 import PriorityOverrideModal from '@/components/tasks/PriorityOverrideModal'
 import { useOS, useOSSlice } from '@/lib/context/OSContext'
 import { getAppDateStr } from '@/lib/utils/appDate'
 import { onSettingsChange } from '@/lib/settings'
-import { celebrateAt, hapticSuccess, hapticWarning } from '@/lib/utils/celebrate'
+import { hapticSuccess, hapticTap, hapticWarning } from '@/lib/utils/celebrate'
 import {
   MAX_DAILY_TASKS,
   SUGGESTED_TOPICS,
   currentMonthKey,
   getMonthlyGoalStats,
   getTaskMeta,
+  saveTaskMeta,
   setTaskPriority,
   setTaskTopic,
   addSubtask,
@@ -29,209 +29,189 @@ import {
   getTodayTasks,
   overridePriorityOneWithPenalty,
   maybeAwardPriorityOneBonus,
-  getTopicNotes,
+  computeHabitProgression,
 } from '@/lib/utils/focusRules'
 
-function TaskRuleCard({
-  task,
-  priority,
-  topic,
-  activeGoals,
-  subtasks,
-  onComplete,
-  onDelete,
-  onSetPriority,
-  onSetTopic,
-  onLinkGoal,
-  onAddSubtask,
-  onToggleSubtask,
-  onDeleteSubtask,
+const COLUMNS = [
+  { id: 'pending', label: 'To Do' },
+  { id: 'in_progress', label: 'Doing' },
+  { id: 'completed', label: 'Done' },
+]
+
+function TaskCard({
+  task, priority, topic, dueTime, activeGoals, subtasks,
+  onComplete, onMoveStatus, onDelete, onSetPriority, onSetTopic, onSetDueTime,
+  onLinkGoal, onAddSubtask, onToggleSubtask, onDeleteSubtask, draggable = false,
 }) {
-  const [expanded, setExpanded] = useState(false)
-  const [subTitle, setSubTitle] = useState('')
+  const [open, setOpen] = useState(false)
+  const [sub, setSub] = useState('')
   const done = task.status === 'completed'
   const subDone = subtasks.filter((s) => s.done).length
   const linkedGoal = activeGoals.find((g) => g.id === task.goal_id)
 
-  const submitSub = (e) => {
-    e.preventDefault()
-    if (!subTitle.trim()) return
-    onAddSubtask(task.id, subTitle.trim())
-    setSubTitle('')
-  }
-
   return (
     <motion.div
       layout
-      initial={{ opacity: 0, y: 14, scale: 0.98 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.96 }}
-      transition={{ type: 'spring', stiffness: 320, damping: 26 }}
-      className={`opal-3d-card p-4 ${
+      draggable={draggable}
+      onDragStart={(e) => e.dataTransfer?.setData('text/plain', task.id)}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.97 }}
+      transition={{ duration: 0.2 }}
+      className={`rounded-2xl border p-3.5 transition-colors ${
         done
-          ? 'opacity-70'
+          ? 'bg-[#08120e] border-emerald-500/20 opacity-80'
           : priority === 1
-          ? 'opal-3d-card-accent'
-          : ''
+          ? 'bg-[#0c0d10] border-orange-400/40'
+          : 'bg-[#0a0a0d] border-white/[0.08]'
       }`}
     >
-      <div className="flex items-start gap-3">
+      <div className="flex items-start gap-2.5">
         <button
           type="button"
-          disabled={done}
-          onClick={(e) => {
-            celebrateAt(e.clientX, e.clientY)
-            onComplete(task)
+          onClick={() => {
+            if (done) { hapticTap(); onMoveStatus(task, 'pending') }
+            else { hapticSuccess(); onComplete(task) }
           }}
-          aria-label={done ? `${task.title} completed` : `Complete ${task.title}`}
           className={`opal-check mt-0.5 ${done ? 'is-done' : priority === 1 ? 'is-priority' : ''}`}
+          aria-label={done ? `Reopen ${task.title}` : `Complete ${task.title}`}
         >
-          <Check size={15} strokeWidth={3.2} />
+          <Check size={13} strokeWidth={3} />
         </button>
 
         <div className="flex-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
+          <div className="flex flex-wrap items-center gap-1.5 mb-1">
             {[1, 2, 3].map((p) => (
               <button
                 key={p}
                 type="button"
                 disabled={done}
                 onClick={() => onSetPriority(task.id, priority === p ? null : p)}
-                className={`opal-tap min-w-[32px] h-6 px-2 rounded-full text-[11px] font-bold border transition-colors ${
+                className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition-colors ${
                   priority === p
                     ? p === 1
-                      ? 'bg-amber/25 border-amber/55 text-amber'
-                      : 'bg-white/15 border-white/30 text-white'
-                    : 'bg-white/[0.03] border-white/[0.08] text-slate-400'
+                      ? 'bg-orange-500/20 border-orange-400/50 text-orange-300'
+                      : 'bg-sky-500/15 border-sky-400/40 text-sky-300'
+                    : 'border-white/[0.07] text-zinc-500'
                 }`}
               >
                 #{p}
               </button>
             ))}
-            {priority === 1 && !done && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber/15 text-amber">
-                <Sparkles size={10} /> 2× XP
+            {dueTime && (
+              <span className="inline-flex items-center gap-1 text-[10px] text-sky-300 tabular-nums">
+                <Clock size={10} /> {dueTime}
               </span>
             )}
             {topic && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-violet-500/20 border border-violet-400/30 text-violet-200">
+              <span className="inline-flex items-center gap-1 text-[10px] text-zinc-400">
                 <Tag size={9} /> {topic}
-              </span>
-            )}
-            {linkedGoal && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-200 truncate max-w-[160px]">
-                <Target size={9} /> {linkedGoal.title}
               </span>
             )}
           </div>
 
-          <h3 className={`font-display font-semibold text-[15px] leading-snug ${done ? 'line-through text-slate-400' : 'text-white'}`}>
+          <div className={`text-sm font-medium leading-snug ${done ? 'line-through text-zinc-500' : 'text-zinc-100'}`}>
             {task.title}
-          </h3>
+          </div>
+
+          {linkedGoal && (
+            <div className="mt-1 inline-flex items-center gap-1 text-[11px] text-sky-300/85 truncate max-w-full">
+              <Target size={10} /> {linkedGoal.title}
+            </div>
+          )}
 
           <button
             type="button"
-            onClick={() => setExpanded((v) => !v)}
-            className="opal-tap mt-2.5 inline-flex items-center gap-1.5 text-xs font-medium text-slate-300/80 hover:text-white"
+            onClick={() => setOpen((v) => !v)}
+            className="mt-2 flex items-center gap-1 text-[11px] text-zinc-500 hover:text-zinc-200"
           >
-            {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-            Subtasks & links {subtasks.length > 0 ? `(${subDone}/${subtasks.length})` : ''}
+            {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            Details {subtasks.length > 0 ? `(${subDone}/${subtasks.length})` : ''}
           </button>
         </div>
 
         <button
           type="button"
           onClick={() => onDelete(task)}
-          className="opal-tap text-slate-500 hover:text-rose-400 p-2 -mr-1.5 -mt-1 shrink-0"
+          className="text-zinc-600 hover:text-rose-400 p-1 shrink-0"
           aria-label={`Delete ${task.title}`}
         >
-          <Trash2 size={16} />
+          <Trash2 size={14} />
         </button>
       </div>
 
       <AnimatePresence initial={false}>
-        {expanded && (
+        {open && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
             className="overflow-hidden"
           >
-            <div className="mt-3 pt-3 pl-9 border-t border-white/[0.07] flex flex-col gap-3">
-              {/* Connect Topic + Monthly Goal */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <label className="flex flex-col gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Topic
-                  <select
-                    value={topic || ''}
-                    onChange={(e) => onSetTopic(task.id, e.target.value)}
-                    className="rounded-xl bg-white/[0.05] border border-white/[0.1] px-2.5 py-2 text-xs text-white focus:outline-none focus:border-violet-400/50"
-                  >
-                    <option value="">No topic</option>
-                    {SUGGESTED_TOPICS.map((t) => (
-                      <option key={t} value={t}>{t}</option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="flex flex-col gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Link to monthly goal
-                  <select
-                    value={task.goal_id || ''}
-                    onChange={(e) => onLinkGoal(task.id, e.target.value || null)}
-                    className="rounded-xl bg-white/[0.05] border border-white/[0.1] px-2.5 py-2 text-xs text-white focus:outline-none focus:border-violet-400/50"
-                  >
-                    <option value="">None</option>
-                    {activeGoals.map((g) => (
-                      <option key={g.id} value={g.id}>{g.title}</option>
-                    ))}
-                  </select>
-                </label>
+            <div className="mt-3 pt-3 pl-8 border-t border-white/[0.06] space-y-2.5">
+              {/* Single timing field + Topic + Goal link */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input
+                  type="time"
+                  value={dueTime || ''}
+                  onChange={(e) => onSetDueTime(task.id, e.target.value)}
+                  aria-label="Task due time"
+                  className="rounded-lg bg-black border border-white/[0.1] px-2 py-1.5 text-xs text-white focus:outline-none focus:border-sky-400/50"
+                />
+                <select
+                  value={topic || ''}
+                  onChange={(e) => onSetTopic(task.id, e.target.value)}
+                  className="rounded-lg bg-black border border-white/[0.1] px-2 py-1.5 text-xs text-white focus:outline-none focus:border-sky-400/50"
+                >
+                  <option value="">Topic…</option>
+                  {SUGGESTED_TOPICS.map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
+                <select
+                  value={task.goal_id || ''}
+                  onChange={(e) => onLinkGoal(task.id, e.target.value || null)}
+                  className="rounded-lg bg-black border border-white/[0.1] px-2 py-1.5 text-xs text-white focus:outline-none focus:border-sky-400/50"
+                >
+                  <option value="">Goal…</option>
+                  {activeGoals.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
+                </select>
               </div>
 
               {/* Subtasks */}
-              <div className="flex flex-col gap-2">
+              <div className="space-y-1.5">
                 {subtasks.map((s) => (
-                  <div key={s.id} className="flex items-center gap-2.5 text-sm">
+                  <div key={s.id} className="flex items-center gap-2 text-xs">
                     <button
                       type="button"
                       onClick={() => onToggleSubtask(task.id, s.id)}
-                      className={`w-5 h-5 rounded-md flex items-center justify-center border shrink-0 transition-all ${
-                        s.done
-                          ? 'bg-emerald-500 border-emerald-400 text-[#052316]'
-                          : 'border-white/25 bg-white/[0.03] text-transparent'
+                      className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
+                        s.done ? 'bg-emerald-400 border-emerald-400 text-[#032116]' : 'border-white/25 text-transparent'
                       }`}
-                      aria-label={`Toggle ${s.title}`}
                     >
-                      <Check size={12} strokeWidth={3} />
+                      <Check size={10} strokeWidth={3} />
                     </button>
-                    <span className={`flex-1 text-xs ${s.done ? 'line-through text-slate-500' : 'text-slate-200'}`}>
-                      {s.title}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteSubtask(task.id, s.id)}
-                      className="text-slate-500 hover:text-rose-400 p-1"
-                      aria-label={`Delete ${s.title}`}
-                    >
-                      <Trash2 size={13} />
+                    <span className={`flex-1 ${s.done ? 'line-through text-zinc-500' : 'text-zinc-200'}`}>{s.title}</span>
+                    <button type="button" onClick={() => onDeleteSubtask(task.id, s.id)} className="text-zinc-600 hover:text-rose-400">
+                      <Trash2 size={11} />
                     </button>
                   </div>
                 ))}
-                <form onSubmit={submitSub} className="flex items-center gap-2 mt-1">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    if (!sub.trim()) return
+                    onAddSubtask(task.id, sub.trim())
+                    setSub('')
+                  }}
+                  className="flex gap-1.5"
+                >
                   <input
                     type="text"
-                    value={subTitle}
-                    onChange={(e) => setSubTitle(e.target.value)}
+                    value={sub}
+                    onChange={(e) => setSub(e.target.value)}
                     placeholder="Add subtask…"
-                    className="flex-1 bg-white/[0.05] border border-white/[0.1] rounded-xl px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-violet-400/50"
+                    className="flex-1 bg-black border border-white/[0.1] rounded-lg px-2.5 py-1.5 text-xs text-white placeholder:text-zinc-600 focus:outline-none focus:border-sky-400/50"
                   />
-                  <button
-                    type="submit"
-                    disabled={!subTitle.trim()}
-                    className="px-3.5 py-2 rounded-xl bg-white/[0.1] hover:bg-white/[0.16] text-xs font-semibold text-white disabled:opacity-40"
-                  >
+                  <button type="submit" disabled={!sub.trim()} className="px-2.5 rounded-lg bg-white/[0.08] text-xs font-semibold text-white disabled:opacity-35">
                     Add
                   </button>
                 </form>
@@ -246,6 +226,7 @@ function TaskRuleCard({
 
 export default function TasksPage() {
   const { user } = useOSSlice('auth')
+  const { habits = [], monthLogs = [] } = useOSSlice('habits')
   const { tasks = [], loading, addTask, patchTask } = useOSSlice('tasks')
   const { goals = [] } = useOSSlice('goals')
   const { completeOperation, deleteOperation, syncMissionProgress } = useOS()
@@ -253,55 +234,47 @@ export default function TasksPage() {
   const today = getAppDateStr(now)
   const thisMonth = currentMonthKey(today)
 
-  const [tab, setTab] = useState('tasks')
+  const [view, setView] = useState('board') // 'board' | 'list'
   const [title, setTitle] = useState('')
   const [adding, setAdding] = useState(false)
   const [busyIds, setBusyIds] = useState(() => new Set())
-  const [showBacklog, setShowBacklog] = useState(false)
   const [overrideOpen, setOverrideOpen] = useState(false)
+  const [dragCol, setDragCol] = useState(null)
   const [tick, setTick] = useState(0)
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 60000)
     const off = onSettingsChange(() => setNow(new Date()))
-    const onChange = () => setTick((n) => n + 1)
-    window.addEventListener('lokios:focus-rules-changed', onChange)
-    return () => {
-      clearInterval(t)
-      off()
-      window.removeEventListener('lokios:focus-rules-changed', onChange)
-    }
+    const onRules = () => setTick((n) => n + 1)
+    window.addEventListener('lokios:focus-rules-changed', onRules)
+    return () => { clearInterval(t); off(); window.removeEventListener('lokios:focus-rules-changed', onRules) }
   }, [])
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   const meta = useMemo(() => getTaskMeta(user?.id), [user?.id, tick])
-  const notes = useMemo(() => getTopicNotes(user?.id), [user?.id, tick])
+  const habitProg = useMemo(() => computeHabitProgression(user?.id, habits, monthLogs, today), [user?.id, habits, monthLogs, today, tick])
   const overdueP1 = useMemo(() => getOverduePriorityOne(tasks, meta, today), [tasks, meta, today])
 
-  const activeMonthGoals = useMemo(() => {
-    const stats = getMonthlyGoalStats(goals, thisMonth)
-    return stats.inMonth.filter((g) => !['completed', 'failed', 'cancelled'].includes(g.status))
-  }, [goals, thisMonth])
+  const activeGoals = useMemo(
+    () => getMonthlyGoalStats(goals, thisMonth).inMonth.filter((g) => !['completed', 'failed', 'cancelled'].includes(g.status)),
+    [goals, thisMonth]
+  )
 
   const todayTasks = useMemo(() => {
     const list = getTodayTasks(tasks, today)
-    return [...list].sort((a, b) => {
-      const pa = meta.priorities?.[a.id] || 99
-      const pb = meta.priorities?.[b.id] || 99
-      const da = a.status === 'completed' ? 1 : 0
-      const db = b.status === 'completed' ? 1 : 0
-      return da - db || pa - pb
-    })
+    return [...list].sort((a, b) => (meta.priorities?.[a.id] || 99) - (meta.priorities?.[b.id] || 99))
   }, [tasks, meta, today])
-
-  const existingOpenOthers = useMemo(() => {
-    const ids = new Set(todayTasks.map((t) => t.id))
-    return tasks.filter(
-      (t) => !ids.has(t.id) && !['completed', 'failed', 'cancelled'].includes(t.status) && t.id !== overdueP1?.id
-    )
-  }, [tasks, todayTasks, overdueP1])
 
   const atCap = todayTasks.length >= MAX_DAILY_TASKS
   const addDisabled = atCap || !!overdueP1
+
+  const setDueTime = (taskId, time) => {
+    const cur = getTaskMeta(user?.id)
+    const dueTimes = { ...(cur.dueTimes || {}) }
+    if (!time) delete dueTimes[taskId]
+    else dueTimes[taskId] = time
+    saveTaskMeta(user?.id, { ...cur, dueTimes })
+  }
 
   const handleAdd = async (e) => {
     e.preventDefault()
@@ -309,45 +282,39 @@ export default function TasksPage() {
     if (!clean || addDisabled || adding) return
     setAdding(true)
     try {
-      const usedRanks = new Set(todayTasks.map((t) => meta.priorities?.[t.id]).filter(Boolean))
-      const nextRank = [1, 2, 3].find((r) => !usedRanks.has(r)) || null
-      const res = await addTask({
-        title: clean,
-        due_date: today,
-        status: 'pending',
-        difficulty: nextRank === 1 ? 'HARD' : 'MEDIUM',
-      })
+      const used = new Set(todayTasks.map((t) => meta.priorities?.[t.id]).filter(Boolean))
+      const nextRank = [1, 2, 3].find((r) => !used.has(r)) || null
+      const res = await addTask({ title: clean, due_date: today, status: 'pending', difficulty: nextRank === 1 ? 'HARD' : 'MEDIUM' })
       const createdId = res?.id || res?.data?.id
       if (createdId && !res?.error) {
         if (nextRank) setTaskPriority(user?.id, createdId, nextRank, todayTasks.map((t) => t.id))
+        hapticTap()
         setTitle('')
       }
-    } finally {
-      setAdding(false)
-    }
+    } finally { setAdding(false) }
   }
 
   const handleComplete = async (task) => {
     if (!task?.id || busyIds.has(task.id)) return
-    setBusyIds((prev) => new Set(prev).add(task.id))
+    setBusyIds((p) => new Set(p).add(task.id))
     try {
       hapticSuccess()
       const updated = await completeOperation(task.id)
-      if (updated) {
-        await maybeAwardPriorityOneBonus(user?.id, task, tasks, today)
-      }
+      if (updated) await maybeAwardPriorityOneBonus(user?.id, task, tasks, today)
     } finally {
-      setBusyIds((prev) => {
-        const next = new Set(prev)
-        next.delete(task.id)
-        return next
-      })
+      setBusyIds((p) => { const n = new Set(p); n.delete(task.id); return n })
     }
   }
 
+  const handleMoveStatus = async (task, nextStatus) => {
+    if (!task?.id || task.status === nextStatus) return
+    if (nextStatus === 'completed') return handleComplete(task)
+    await patchTask?.(task.id, { status: nextStatus, completed_at: null })
+  }
+
   const handleLinkGoal = async (taskId, goalId) => {
-    const prevTask = tasks.find((t) => t.id === taskId)
-    const oldGoalId = prevTask?.goal_id || null
+    const prev = tasks.find((t) => t.id === taskId)
+    const oldGoalId = prev?.goal_id || null
     const res = patchTask ? await patchTask(taskId, { goal_id: goalId }) : null
     if (res?.error) return
     const after = tasks.map((t) => (t.id === taskId ? { ...t, goal_id: goalId } : t))
@@ -361,168 +328,138 @@ export default function TasksPage() {
     setOverrideOpen(false)
   }
 
-  if (loading && !tasks.length) {
-    return <AppShell><WinterLoader label="Loading tasks" /></AppShell>
+  const handleUseShield = async () => {
+    const used = habitProg.consumeShield(today)
+    if (!used) return
+    const cur = getTaskMeta(user?.id)
+    saveTaskMeta(user?.id, {
+      ...cur,
+      overrides: { ...cur.overrides, [today]: { taskId: overdueP1?.id, reason: 'Freeze Shield used', penalty: 0, at: new Date().toISOString() } },
+    })
+    hapticTap()
+    setOverrideOpen(false)
   }
+
+  if (loading && !tasks.length) return <AppShell><WinterLoader label="Loading" /></AppShell>
+
+  const colOf = (t) => (t.status === 'completed' ? 'completed' : t.status === 'in_progress' ? 'in_progress' : 'pending')
+
+  const renderCard = (t, draggable = false) => (
+    <TaskCard
+      key={t.id}
+      task={t}
+      draggable={draggable}
+      priority={meta.priorities?.[t.id] || null}
+      topic={meta.topics?.[t.id] || null}
+      dueTime={meta.dueTimes?.[t.id] || ''}
+      activeGoals={activeGoals}
+      subtasks={meta.subtasks?.[t.id] || []}
+      onComplete={handleComplete}
+      onMoveStatus={handleMoveStatus}
+      onDelete={(item) => deleteOperation(item.id)}
+      onSetPriority={(id, rank) => setTaskPriority(user?.id, id, rank, todayTasks.map((x) => x.id))}
+      onSetTopic={(id, tp) => setTaskTopic(user?.id, id, tp)}
+      onSetDueTime={setDueTime}
+      onLinkGoal={handleLinkGoal}
+      onAddSubtask={(id, s) => addSubtask(user?.id, id, s)}
+      onToggleSubtask={(id, sid) => toggleSubtask(user?.id, id, sid)}
+      onDeleteSubtask={(id, sid) => deleteSubtask(user?.id, id, sid)}
+    />
+  )
 
   return (
     <AppShell>
-      <div className="page-container" style={{ maxWidth: 740 }}>
-        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-5">
+      <div className="page-container" style={{ maxWidth: 920 }}>
+        <header className="flex items-end justify-between gap-3 mb-5">
           <div>
-            <h1 className="page-title flex items-center gap-2.5">
-              <CheckSquare className="text-amber" size={24} /> Tasks
-            </h1>
-            <p className="page-subtitle">
-              Top 3 today · Finish <b>#1</b> first for 2× XP · Link to goals &amp; topics.
-            </p>
+            <h1 className="page-title text-2xl sm:text-3xl">Tasks</h1>
+            <p className="page-subtitle">{todayTasks.length}/{MAX_DAILY_TASKS} today · #1 first gives 2× XP</p>
           </div>
-          <div className="grid grid-cols-2 sm:flex items-center gap-1 p-1 rounded-2xl bg-white/[0.05] border border-white/[0.1]">
-            <button
-              type="button"
-              onClick={() => setTab('tasks')}
-              className={`opal-tap flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 rounded-xl text-xs font-bold transition-colors ${
-                tab === 'tasks' ? 'bg-white/15 text-white shadow-sm' : 'text-slate-400'
-              }`}
-            >
-              <ListTodo size={14} /> Today ({todayTasks.length}/{MAX_DAILY_TASKS})
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0a0a0d] border border-white/[0.08]">
+            <button type="button" onClick={() => setView('board')} className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 ${view === 'board' ? 'bg-sky-400/15 text-sky-300' : 'text-zinc-500'}`}>
+              <LayoutGrid size={13} /> Board
             </button>
-            <button
-              type="button"
-              onClick={() => setTab('notes')}
-              className={`opal-tap flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 rounded-xl text-xs font-bold transition-colors ${
-                tab === 'notes' ? 'bg-white/15 text-white shadow-sm' : 'text-slate-400'
-              }`}
-            >
-              <StickyNote size={14} /> Notes ({notes.length})
+            <button type="button" onClick={() => setView('list')} className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 ${view === 'list' ? 'bg-sky-400/15 text-sky-300' : 'text-zinc-500'}`}>
+              <List size={13} /> List
             </button>
           </div>
         </header>
 
-        {tab === 'notes' ? (
-          <TopicNotes
-            userId={user?.id}
-            notes={notes}
-            tasks={tasks}
-            goals={goals}
-            taskTopics={meta.topics}
-            goalTopics={meta.goalTopics}
-          />
-        ) : (
-          <div className="flex flex-col gap-3.5">
-            {overdueP1 && (
-              <div className="opal-3d-card p-4 border-rose-500/40 bg-rose-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-start gap-2.5">
-                  <Lock size={18} className="text-rose-400 shrink-0 mt-0.5" />
-                  <div>
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-rose-300">
-                      Locked · Yesterday&apos;s #1 is unfinished
-                    </div>
-                    <div className="text-sm font-semibold text-white mt-0.5">{overdueP1.title}</div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button type="button" onClick={() => handleComplete(overdueP1)} className="opal-3d-btn text-xs min-h-[38px] px-3.5">
-                    Mark done
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setOverrideOpen(true)}
-                    className="opal-tap min-h-[38px] px-3.5 rounded-xl text-xs font-semibold border border-rose-400/40 text-rose-200 bg-rose-500/15"
-                  >
-                    Defer (-50 XP)
-                  </button>
-                </div>
+        {overdueP1 && (
+          <div className="mb-4 rounded-2xl border border-orange-500/35 bg-orange-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <Lock size={16} className="text-orange-400 shrink-0 mt-0.5" />
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-orange-300">Locked · Unfinished #1</div>
+                <div className="text-sm font-medium text-white">{overdueP1.title}</div>
               </div>
-            )}
-
-            {/* Quick Add */}
-            <form onSubmit={handleAdd} className="flex items-center gap-2">
-              <input
-                type="text"
-                disabled={addDisabled}
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder={
-                  overdueP1
-                    ? 'Complete or defer #1 first'
-                    : atCap
-                    ? 'Cap reached (3/3 today)'
-                    : 'Add one of today’s 3 tasks…'
-                }
-                className="flex-1 min-h-[48px] bg-white/[0.05] border border-white/[0.11] rounded-2xl px-4 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-violet-400/60 disabled:opacity-45 disabled:cursor-not-allowed"
-              />
-              <button type="submit" disabled={addDisabled || !title.trim() || adding} className="opal-3d-btn shrink-0 min-h-[48px]">
-                {addDisabled ? <Lock size={15} /> : <Plus size={16} />}
-                Add
+            </div>
+            <div className="flex gap-2 shrink-0">
+              <button type="button" onClick={() => handleComplete(overdueP1)} className="opal-3d-btn min-h-[38px] text-xs px-3">Mark done</button>
+              <button type="button" onClick={() => setOverrideOpen(true)} className="px-3 py-2 rounded-xl text-xs font-semibold border border-orange-400/40 text-orange-200">
+                Defer
               </button>
-            </form>
+            </div>
+          </div>
+        )}
 
-            {atCap && !overdueP1 && (
-              <div className="flex items-center gap-1.5 text-xs text-slate-400 px-1">
-                <AlertTriangle size={12} className="text-amber" />
-                3/3 daily slots filled — finish these before adding more.
-              </div>
-            )}
+        <form onSubmit={handleAdd} className="flex gap-2 mb-5">
+          <input
+            type="text"
+            disabled={addDisabled}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder={overdueP1 ? 'Complete or defer #1 first' : atCap ? 'Locked at 3/3 today' : 'Add task…'}
+            className="flex-1 min-h-[46px] bg-[#0a0a0d] border border-white/[0.09] rounded-2xl px-4 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-sky-400/60 disabled:opacity-45 disabled:cursor-not-allowed"
+          />
+          <button type="submit" disabled={addDisabled || !title.trim() || adding} className="opal-3d-btn min-h-[46px] shrink-0">
+            {addDisabled ? <Lock size={14} /> : <Plus size={16} />}
+            Add
+          </button>
+        </form>
 
-            {/* Today's 3 */}
-            {todayTasks.length === 0 ? (
-              <div className="opal-3d-card p-8 text-center text-slate-400 text-sm">
-                No tasks locked in for today. Pick up to 3 that actually move the needle.
-              </div>
-            ) : (
-              <div className="flex flex-col gap-3">
-                <AnimatePresence initial={false}>
-                  {todayTasks.map((t) => (
-                    <TaskRuleCard
-                      key={t.id}
-                      task={t}
-                      priority={meta.priorities?.[t.id] || null}
-                      topic={meta.topics?.[t.id] || null}
-                      activeGoals={activeMonthGoals}
-                      subtasks={meta.subtasks?.[t.id] || []}
-                      onComplete={handleComplete}
-                      onDelete={(item) => deleteOperation(item.id)}
-                      onSetPriority={(id, rank) => setTaskPriority(user?.id, id, rank, todayTasks.map((x) => x.id))}
-                      onSetTopic={(id, tp) => setTaskTopic(user?.id, id, tp)}
-                      onLinkGoal={handleLinkGoal}
-                      onAddSubtask={(id, sub) => addSubtask(user?.id, id, sub)}
-                      onToggleSubtask={(id, subId) => toggleSubtask(user?.id, id, subId)}
-                      onDeleteSubtask={(id, subId) => deleteSubtask(user?.id, id, subId)}
-                    />
-                  ))}
-                </AnimatePresence>
-              </div>
-            )}
-
-            {existingOpenOthers.length > 0 && (
-              <div className="mt-3 pt-4 border-t border-white/[0.08]">
-                <button
-                  type="button"
-                  onClick={() => setShowBacklog((v) => !v)}
-                  className="opal-tap flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400 hover:text-white"
+        {view === 'board' ? (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            {COLUMNS.map((col) => {
+              const items = todayTasks.filter((t) => colOf(t) === col.id)
+              return (
+                <div
+                  key={col.id}
+                  onDragOver={(e) => { e.preventDefault(); setDragCol(col.id) }}
+                  onDragLeave={() => setDragCol(null)}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    setDragCol(null)
+                    const taskId = e.dataTransfer.getData('text/plain')
+                    const task = todayTasks.find((t) => t.id === taskId)
+                    if (task) handleMoveStatus(task, col.id)
+                  }}
+                  className={`rounded-2xl border p-3 min-h-[160px] transition-colors ${
+                    dragCol === col.id ? 'bg-sky-500/[0.07] border-sky-400/45' : 'bg-[#050507] border-white/[0.06]'
+                  }`}
                 >
-                  {showBacklog ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                  Existing tasks ({existingOpenOthers.length})
-                </button>
-                {showBacklog && (
-                  <div className="mt-3 flex flex-col gap-2">
-                    {existingOpenOthers.map((t) => (
-                      <div key={t.id} className="opal-3d-card px-3.5 py-3 flex items-center justify-between gap-3">
-                        <span className="text-sm text-slate-200 truncate">{t.title}</span>
-                        <div className="flex items-center gap-3 shrink-0">
-                          <button type="button" onClick={() => handleComplete(t)} className="text-xs font-bold text-emerald-400">
-                            Done
-                          </button>
-                          <button type="button" onClick={() => deleteOperation(t.id)} className="text-slate-500 hover:text-rose-400" aria-label={`Delete ${t.title}`}>
-                            <Trash2 size={15} />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                  <div className="flex items-center justify-between mb-3 px-1">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">{col.label}</span>
+                    <span className="text-[11px] text-zinc-600 tabular-nums">{items.length}</span>
                   </div>
-                )}
-              </div>
+                  <div className="space-y-2.5">
+                    <AnimatePresence initial={false}>
+                      {items.map((t) => renderCard(t, true))}
+                    </AnimatePresence>
+                    {items.length === 0 && (
+                      <div className="text-[11px] text-zinc-700 text-center py-8">Drop task here</div>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {todayTasks.length === 0 ? (
+              <div className="opal-3d-card p-8 text-center text-sm text-zinc-500">No tasks for today yet.</div>
+            ) : (
+              todayTasks.map((t) => renderCard(t, false))
             )}
           </div>
         )}
@@ -530,8 +467,10 @@ export default function TasksPage() {
         <PriorityOverrideModal
           open={overrideOpen}
           task={overdueP1}
+          shieldsAvailable={habitProg.shieldsAvailable}
           onClose={() => setOverrideOpen(false)}
           onConfirm={handleOverride}
+          onUseShield={handleUseShield}
         />
       </div>
     </AppShell>

@@ -1,511 +1,395 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
-import {
-  BookOpen, Wallet, Sun, Sunrise, CloudSun, Sunset, Infinity as InfinityIcon,
-  Flame, Sparkles, Plus, Leaf, Lock, Shield
-} from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
+import { Plus, Lock, Flame, Shield, ChevronDown, ChevronRight, Check, Scale, Moon, Smartphone, PenLine } from 'lucide-react'
 import AppShell from '@/components/layout/AppShell'
 import WinterLoader from '@/components/ui/WinterLoader'
-import Ring from '@/components/ui/Ring'
-import NextUpHero from '@/components/today/NextUpHero'
-import TimelineSection from '@/components/today/TimelineSection'
 import HabitUnlockModal from '@/components/ui/HabitUnlockModal'
-import PriorityOverrideModal from '@/components/tasks/PriorityOverrideModal'
-import { isVacationDay } from '@/lib/utils/vacation'
+import SwipeHabitRow from '@/components/today/SwipeHabitRow'
+import { useOSSlice } from '@/lib/context/OSContext'
+import { getAppDateStr } from '@/lib/utils/appDate'
 import { onSettingsChange } from '@/lib/settings'
-import { estimateLabel } from '@/lib/utils/taskEstimate'
-import { useOS, useOSSlice } from '@/lib/context/OSContext'
-import { createClient } from '@/lib/supabase/client'
-import { getAppDateStr, getAppHour, formatTimeOf } from '@/lib/utils/appDate'
-import { habitsScheduledOn, PERFECT_DAY_XP } from '@/lib/utils/xpRules'
-import { fetchBudgetLogs } from '@/lib/utils/budget'
-import { orderWithChains, chainState } from '@/lib/utils/habitChains'
+import { hapticSuccess, hapticTap } from '@/lib/utils/celebrate'
 import {
-  MAX_DAILY_TASKS,
   DAYS_PER_HABIT_UNLOCK,
   computeHabitProgression,
-  getTaskMeta,
-  setTaskPriority,
-  getOverduePriorityOne,
-  getTodayTasks,
-  overridePriorityOneWithPenalty,
-  maybeAwardPriorityOneBonus,
 } from '@/lib/utils/focusRules'
+import { pullDailyCheckinsRemote, upsertDailyCheckinRemote } from '@/lib/utils/focusSync'
 
-const fmtLogged = (m) => (m >= 60 ? `${+(m / 60).toFixed(1)}h` : `${m}m`)
+const trackerKey = (uid) => `lokios_daily_track_${uid}`
+const reflectKey = (uid) => `lokios_daily_reflection_${uid}`
 
-const PROTOCOLS = [
-  { id: 'journal', label: 'Daily journal', href: '/journal', icon: BookOpen },
-  { id: 'budget', label: 'Log budget', href: '/budget', icon: Wallet },
-]
-
-const SECTIONS = [
-  { id: 'morning', label: 'Morning', range: 'Before 12:00', icon: Sunrise, from: 0, to: 12 },
-  { id: 'afternoon', label: 'Afternoon', range: '12:00 – 17:00', icon: CloudSun, from: 12, to: 17 },
-  { id: 'evening', label: 'Evening', range: 'After 17:00', icon: Sunset, from: 17, to: 48 },
-  { id: 'anytime', label: 'Anytime', range: 'Whenever fits', icon: InfinityIcon },
-]
-const ORDER = { morning: 0, afternoon: 1, evening: 2, anytime: 3 }
-const sectionForHour = (h) => (h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening')
-
-function useProtocolStatus(userId, today) {
-  const [status, setStatus] = useState(null)
-  useEffect(() => {
-    if (!userId) return
-    let cancelled = false
-    const sb = createClient()
-    const has = (q) => q.then(({ data }) => (data || []).length > 0).catch(() => false)
-    Promise.all([
-      has(sb.from('journal_entries').select('id').eq('user_id', userId).eq('date', today).limit(1)),
-      fetchBudgetLogs(userId).then(logs => (logs || []).some(l => l.date === today)).catch(() => false),
-    ]).then(([journal, budget]) => {
-      if (!cancelled) setStatus({ journal, budget })
-    })
-    return () => { cancelled = true }
-  }, [userId, today])
-  return status
+function readJson(key, fb) {
+  if (typeof window === 'undefined' || !key) return fb
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? JSON.parse(raw) : fb
+  } catch { return fb }
 }
 
-function useTaskBlocks(userId, today) {
-  const [blocks, setBlocks] = useState(() => new Map())
-  useEffect(() => {
-    if (!userId) return
-    let cancelled = false
-    const start = new Date(`${today}T00:00:00`)
-    const end = new Date(start.getTime() + 36 * 3600000)
-    createClient().from('calendar_events').select('task_id, start_time').eq('user_id', userId).not('task_id', 'is', null)
-      .gte('start_time', start.toISOString()).lt('start_time', end.toISOString())
-      .then(({ data, error }) => { if (!cancelled && !error) setBlocks(new Map((data || []).map(b => [b.task_id, b.start_time]))) })
-    return () => { cancelled = true }
-  }, [userId, today])
-  return blocks
+function writeJson(key, val) {
+  if (typeof window === 'undefined' || !key) return
+  try { localStorage.setItem(key, JSON.stringify(val)) } catch {}
+}
+
+function sleepHoursBetween(from, to) {
+  if (!from || !to) return null
+  const [fh, fm] = from.split(':').map(Number)
+  const [th, tm] = to.split(':').map(Number)
+  if ([fh, fm, th, tm].some(Number.isNaN)) return null
+  let mins = (th * 60 + tm) - (fh * 60 + fm)
+  if (mins <= 0) mins += 24 * 60
+  return +(mins / 60).toFixed(1)
 }
 
 export default function TodayPage() {
   const { user } = useOSSlice('auth')
-  const { habits = [], monthLogs: todayLogs = [], cycleHabitState, addHabit, loading: habitsLoading } = useOSSlice('habits')
-  const { tasks = [], addTask, loading: tasksLoading } = useOSSlice('tasks')
-  const { completeOperation } = useOS()
+  const { habits = [], monthLogs = [], cycleHabitState, addHabit, deleteHabit, loading } = useOSSlice('habits')
   const [now, setNow] = useState(() => new Date())
   const today = getAppDateStr(now)
-  const appHour = getAppHour(now)
-  const protocols = useProtocolStatus(user?.id, today)
-  const blocks = useTaskBlocks(user?.id, today)
-  const [busy, setBusy] = useState(() => new Set())
-  const [expanded, setExpanded] = useState({})
-  const [skipped, setSkipped] = useState([])
-  const [quickTitle, setQuickTitle] = useState('')
-  const [addingTask, setAddingTask] = useState(false)
+
   const [habitTitle, setHabitTitle] = useState('')
   const [addingHabit, setAddingHabit] = useState(false)
-  const [overrideOpen, setOverrideOpen] = useState(false)
+  const [busy, setBusy] = useState(() => new Set())
   const [rulesTick, setRulesTick] = useState(0)
+
+  // Tiny collapsed tracker (weight, sleep from→to, bad screen time in hrs)
+  const [trackerOpen, setTrackerOpen] = useState(false)
+  const [weight, setWeight] = useState('')
+  const [sleepFrom, setSleepFrom] = useState('')
+  const [sleepTo, setSleepTo] = useState('')
+  const [badScreenHrs, setBadScreenHrs] = useState('')
+  const [trackerSaved, setTrackerSaved] = useState(false)
+  const flashTimer = useRef(null)
+
+  // Simple 1-box daily reflection
+  const [reflection, setReflection] = useState('')
+  const [refSaved, setRefSaved] = useState(false)
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 60000)
     const off = onSettingsChange(() => setNow(new Date()))
     const onRules = () => setRulesTick((n) => n + 1)
     window.addEventListener('lokios:focus-rules-changed', onRules)
-    return () => { clearInterval(t); off(); window.removeEventListener('lokios:focus-rules-changed', onRules) }
+    return () => {
+      clearInterval(t); off(); window.removeEventListener('lokios:focus-rules-changed', onRules)
+      if (flashTimer.current) clearTimeout(flashTimer.current)
+    }
   }, [])
 
-  const currentSection = sectionForHour(appHour)
-  const onVacation = isVacationDay(today)
+  // Load tracker & reflection for today
+  useEffect(() => {
+    if (!user?.id) return
+    const map = readJson(trackerKey(user.id), {})
+    const e = map[today] || {}
+    setWeight(e.weight != null ? String(e.weight) : '')
+    setSleepFrom(e.sleepFrom || '')
+    setSleepTo(e.sleepTo || '')
+    setBadScreenHrs(e.badScreenHrs != null ? String(e.badScreenHrs) : (e.socialMin != null ? String(+(e.socialMin / 60).toFixed(1)) : ''))
+    const refs = readJson(reflectKey(user.id), {})
+    setReflection(refs[today] || '')
+
+    let cancelled = false
+    pullDailyCheckinsRemote(user.id, 7).then((remote) => {
+      if (cancelled || !remote || !remote[today]) return
+      const r = remote[today]
+      if (r.weight != null) setWeight(String(r.weight))
+      if (r.socialMin != null) setBadScreenHrs(String(+(r.socialMin / 60).toFixed(1)))
+    })
+    return () => { cancelled = true }
+  }, [user?.id, today])
+
+  const activeHabits = useMemo(() => habits.filter((h) => h.is_active !== false), [habits])
+  const todayLogs = useMemo(() => monthLogs.filter((l) => l.date === today), [monthLogs, today])
+  const doneIds = useMemo(() => new Set(todayLogs.filter((l) => !l.status || l.status === 'completed').map((l) => l.habit_id)), [todayLogs])
+  const skipIds = useMemo(() => new Set(todayLogs.filter((l) => ['rest', 'skipped', 'blocked'].includes(l.status)).map((l) => l.habit_id)), [todayLogs])
 
   const habitProg = useMemo(
-    () => computeHabitProgression(user?.id, habits, todayLogs, today),
-    [user?.id, habits, todayLogs, today, rulesTick]
+    () => computeHabitProgression(user?.id, habits, monthLogs, today),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [user?.id, habits, monthLogs, today, rulesTick]
   )
-  const taskMeta = useMemo(() => getTaskMeta(user?.id), [user?.id, rulesTick])
-  const overdueP1 = useMemo(() => getOverduePriorityOne(tasks, taskMeta, today), [tasks, taskMeta, today])
-  const todayTasksCount = useMemo(() => getTodayTasks(tasks, today).length, [tasks, today])
-  const taskAtCap = todayTasksCount >= MAX_DAILY_TASKS
-  const taskAddDisabled = taskAtCap || !!overdueP1
 
-  const handleQuickAdd = async (e) => {
-    e.preventDefault()
-    const title = quickTitle.trim()
-    if (!title || addingTask || taskAddDisabled || !addTask) return
-    setAddingTask(true)
-    try {
-      const todayList = getTodayTasks(tasks, today)
-      const usedRanks = new Set(todayList.map((t) => taskMeta.priorities?.[t.id]).filter(Boolean))
-      const nextRank = [1, 2, 3].find((r) => !usedRanks.has(r)) || null
-      const res = await addTask({
-        title,
-        due_date: today,
-        status: 'pending',
-        difficulty: nextRank === 1 ? 'HARD' : 'MEDIUM',
-      })
-      const createdId = res?.id || res?.data?.id
-      if (createdId && !res?.error) {
-        if (nextRank) setTaskPriority(user?.id, createdId, nextRank, todayList.map((t) => t.id))
-        setQuickTitle('')
-      }
-    } finally {
-      setAddingTask(false)
+  // Miss punishment: if user has habits and streak broke (0) without shield, lock adding new habits
+  const missedLock = activeHabits.length > 0 && habitProg.streak === 0 && !habitProg.todayConsistent && !habitProg.shieldsUsed.includes(today) && monthLogs.some((l) => l.date < today)
+  const habitAddLocked = !habitProg.canAddHabit || missedLock
+
+  const doneCount = activeHabits.filter((h) => doneIds.has(h.id)).length
+  const pct = activeHabits.length ? Math.round((doneCount / activeHabits.length) * 100) : 0
+  const sleepDur = sleepHoursBetween(sleepFrom, sleepTo)
+
+  const withBusy = async (id, fn) => {
+    if (busy.has(id)) return
+    setBusy((prev) => new Set(prev).add(id))
+    try { await fn() } finally {
+      setBusy((prev) => { const n = new Set(prev); n.delete(id); return n })
     }
   }
 
   const handleAddHabit = async (e) => {
     e.preventDefault()
-    const title = habitTitle.trim()
-    if (!title || addingHabit || !habitProg.canAddHabit || !addHabit) return
+    const clean = habitTitle.trim()
+    if (!clean || habitAddLocked || addingHabit || !addHabit) return
     setAddingHabit(true)
     try {
-      await addHabit({ title, time_of_day: 'anytime', xp_per_completion: 25, is_active: true })
-      setHabitTitle('')
+      const res = await addHabit({ title: clean, time_of_day: 'anytime', xp_per_completion: 25, is_active: true })
+      if (!res?.error) {
+        hapticTap()
+        setHabitTitle('')
+      }
     } finally {
       setAddingHabit(false)
     }
   }
 
-  const model = useMemo(() => {
-    const active = habits.filter(h => h.is_active !== false)
-    const scheduled = habitsScheduledOn(active, today)
-    const logs = todayLogs.filter(l => l.date === today)
-    const doneIds = new Set(logs.filter(l => !l.status || l.status === 'completed').map(l => l.habit_id))
-    const failedIds = new Set(logs.filter(l => l.status === 'failed').map(l => l.habit_id))
-    const restIds = new Set(logs.filter(l => ['rest', 'blocked', 'skipped'].includes(l.status)).map(l => l.habit_id))
-    const dayHabits = scheduled.filter(h => !restIds.has(h.id))
-    const chains = chainState(active, logs, today)
-
-    const items = []
-    for (const sec of SECTIONS) {
-      const inSec = dayHabits.filter(h => (h.time_of_day || 'anytime') === sec.id)
-      for (const { habit: h, linked } of orderWithChains(inSec, active)) {
-        items.push({
-          kind: 'habit',
-          id: h.id,
-          title: h.title,
-          habit: h,
-          section: sec.id,
-          done: doneIds.has(h.id),
-          failed: !doneIds.has(h.id) && failedIds.has(h.id),
-          linked,
-          chainRun: doneIds.has(h.id) ? chains.run.get(h.id) || 0 : 0,
-          sub: `Habit · +${h.xp_per_completion || 25} XP`,
-        })
-      }
+  const saveTracker = (e) => {
+    e.preventDefault()
+    if (!user?.id) return
+    const sleepHours = sleepHoursBetween(sleepFrom, sleepTo)
+    const socialMin = badScreenHrs === '' ? null : Math.max(0, Math.round(Number(badScreenHrs) * 60))
+    const entry = {
+      weight: weight === '' ? null : Number(weight),
+      sleepFrom: sleepFrom || null,
+      sleepTo: sleepTo || null,
+      sleep: sleepHours,
+      badScreenHrs: badScreenHrs === '' ? null : Number(badScreenHrs),
+      socialMin,
+      otherMin: null,
+      updatedAt: new Date().toISOString(),
     }
-
-    const due = (t) => (t.due_date ? String(t.due_date).slice(0, 10) : null)
-    const open = tasks.filter(t => !['completed', 'failed', 'cancelled'].includes(t.status))
-    const dayTasks = [
-      ...open.filter(t => due(t) && due(t) <= today),
-      ...tasks.filter(t => t.status === 'completed' && t.completed_at && getAppDateStr(new Date(t.completed_at)) === today),
-    ]
-    for (const t of dayTasks) {
-      const block = blocks.get(t.id)
-      const late = t.status !== 'completed' && due(t) < today
-      const rank = taskMeta.priorities?.[t.id]
-      items.push({
-        kind: 'task',
-        id: t.id,
-        title: t.title,
-        task: t,
-        done: t.status === 'completed',
-        failed: false,
-        late,
-        rank,
-        section: block ? sectionForHour(getAppHour(new Date(block))) : 'anytime',
-        time: block ? formatTimeOf(block) : null,
-        start: block ? new Date(block).getTime() : null,
-        sub: `${rank ? `#${rank} · ` : ''}${late ? `due ${due(t)}` : 'today'}${rank === 1 ? ' · 2× XP first' : ''}` + (t.estimate_minutes ? ` · ${estimateLabel(t)}` : t.actual_minutes ? ` · ${fmtLogged(t.actual_minutes)}` : ''),
-      })
-    }
-
-    for (const p of PROTOCOLS) {
-      if (!protocols) break
-      items.push({
-        kind: 'protocol',
-        id: p.id,
-        title: p.label,
-        href: p.href,
-        section: 'evening',
-        done: !!protocols[p.id],
-        sub: protocols[p.id] ? 'Logged' : 'Quick check-in',
-      })
-    }
-
-    if (onVacation) {
-      for (const it of items) {
-        if (!it.done && !it.failed && it.id !== 'budget') {
-          it.rest = true
-          it.sub = 'Rest day'
-        }
-      }
-    }
-
-    const bySection = Object.fromEntries(SECTIONS.map(s => [s.id, []]))
-    for (const it of items) bySection[it.section].push(it)
-    for (const id of Object.keys(bySection)) {
-      const groups = []
-      for (const it of bySection[id]) {
-        if (it.linked && groups.length) groups[groups.length - 1].push(it)
-        else groups.push([it])
-      }
-      const key = (g) => ({ done: g.every(x => x.done || x.failed || x.rest) ? 1 : 0, rank: g[0].rank || 99, start: g[0].start ?? Infinity, late: g[0].late ? 0 : 1 })
-      bySection[id] = groups
-        .map((g, i) => ({ g, i, k: key(g) }))
-        .sort((a, b) => (a.k.done - b.k.done) || (a.k.rank - b.k.rank) || (a.k.start - b.k.start) || (a.k.late - b.k.late) || (a.i - b.i))
-        .flatMap(x => x.g)
-    }
-
-    const pending = items.filter(i => !i.done && !i.failed && !i.rest)
-    const candidates = [
-      ...pending.filter(i => i.kind === 'task' && i.rank === 1),
-      ...pending.filter(i => i.kind === 'task' && i.late && i.rank !== 1),
-      ...pending.filter(i => i.kind === 'habit').sort((a, b) => ORDER[a.section] - ORDER[b.section]),
-      ...pending.filter(i => i.kind === 'task' && !i.late && i.rank !== 1).sort((a, b) => (a.start ?? Infinity) - (b.start ?? Infinity)),
-      ...pending.filter(i => i.kind === 'protocol'),
-    ]
-
-    const habitTotal = dayHabits.length
-    const habitDone = dayHabits.filter(h => doneIds.has(h.id)).length
-    const counted = items.filter(i => !i.rest).length
-    return { items, bySection, candidates, total: counted, done: counted - pending.length, left: pending.length, habitTotal, habitDone }
-  }, [habits, todayLogs, tasks, today, blocks, protocols, onVacation, taskMeta])
-
-  const hero = model.candidates.find(c => !skipped.includes(`${c.kind}_${c.id}`)) || model.candidates[0] || null
-
-  const skip = (item) => {
-    const key = `${item.kind}_${item.id}`
-    const remaining = model.candidates.filter(c => !skipped.includes(`${c.kind}_${c.id}`) && `${c.kind}_${c.id}` !== key)
-    setSkipped(remaining.length ? [...skipped, key] : [])
+    const map = readJson(trackerKey(user.id), {})
+    writeJson(trackerKey(user.id), { ...map, [today]: entry })
+    upsertDailyCheckinRemote(user.id, today, entry)
+    hapticSuccess()
+    setTrackerSaved(true)
+    if (flashTimer.current) clearTimeout(flashTimer.current)
+    flashTimer.current = setTimeout(() => setTrackerSaved(false), 1600)
   }
 
-  const withBusy = async (id, fn) => {
-    if (busy.has(id)) return
-    setBusy(prev => new Set(prev).add(id))
-    try { await fn() } finally { setBusy(prev => { const n = new Set(prev); n.delete(id); return n }) }
+  const saveReflection = (val) => {
+    setReflection(val)
+    if (!user?.id) return
+    const refs = readJson(reflectKey(user.id), {})
+    writeJson(reflectKey(user.id), { ...refs, [today]: val })
+    setRefSaved(true)
+    if (flashTimer.current) clearTimeout(flashTimer.current)
+    flashTimer.current = setTimeout(() => setRefSaved(false), 1200)
   }
 
-  const toggleItem = (item) => {
-    if (item.kind === 'habit') return withBusy(item.id, () => cycleHabitState?.(item.id, today, item.done || item.failed ? 'none' : 'completed'))
-    if (item.kind === 'task' && !item.done) {
-      return withBusy(item.id, async () => {
-        const updated = await completeOperation?.(item.id)
-        if (updated) await maybeAwardPriorityOneBonus(user?.id, item.task, tasks, today)
-      })
-    }
+  if (loading && !habits.length) {
+    return <AppShell><WinterLoader label="Loading" /></AppShell>
   }
-
-  const handleOverride = async (reason) => {
-    await overridePriorityOneWithPenalty(user?.id, overdueP1, reason, today)
-    setOverrideOpen(false)
-  }
-
-  if ((habitsLoading || tasksLoading) && !habits.length && !tasks.length) {
-    return <AppShell><WinterLoader label="Loading today" /></AppShell>
-  }
-
-  const greeting = appHour < 12 ? 'Good morning' : appHour < 17 ? 'Good afternoon' : 'Good evening'
-  const pct = model.total ? model.done / model.total : 0
-  const allDone = model.total > 0 && model.left === 0
-  const phaseOf = (id) => (id === 'anytime' ? 'anytime' : id === currentSection ? 'current' : ORDER[id] < ORDER[currentSection] ? 'past' : 'future')
-  const isExpanded = (id) => (id in expanded ? expanded[id] : phaseOf(id) !== 'past')
-  const shieldUsedToday = habitProg.shieldsUsed.includes(today)
 
   return (
     <AppShell>
-      <div className="page-container today-page">
-        <header className="tdy-head">
-          <Ring value={pct} size={74} stroke={7} gradient label={`${Math.round(pct * 100)}% of today done`}>
-            <b className="tdy-ring-num">{Math.round(pct * 100)}%</b>
-            <span className="tdy-ring-lbl">{model.done}/{model.total}</span>
-          </Ring>
-          <div className="tdy-head-text">
-            <h1 className="page-title flex items-center gap-2.5"><Sun className="text-amber" size={24} /> Today</h1>
-            <p className="page-subtitle">
-              {greeting} · {model.left ? `${model.left} left to go` : model.total ? 'All done for today!' : 'Clean slate — start small.'}
+      <div className="page-container" style={{ maxWidth: 640 }}>
+        {/* Airy Minimal Header */}
+        <header className="flex items-end justify-between gap-4 mb-6">
+          <div>
+            <h1 className="page-title text-2xl sm:text-3xl">Today</h1>
+            <p className="page-subtitle mt-0.5">
+              {activeHabits.length === 0
+                ? 'Start clean. Add your first habit.'
+                : `${doneCount} of ${activeHabits.length} done`}
             </p>
+          </div>
+          <div className="text-right">
+            <div className="text-2xl font-semibold text-white tabular-nums leading-none">{pct}%</div>
+            <div className="text-[11px] text-zinc-500 mt-1">swipe → done · ← skip</div>
           </div>
         </header>
 
-        {/* Routine caps, streak & shields strip */}
-        <div className="today-strip">
-          <div className="today-chip">
-            <Flame size={14} style={{ color: 'var(--warning)' }} />
-            <span>
-              <b>{habitProg.streak}d</b> streak · {habitProg.todayConsistent ? '80%+ hit ✓' : 'hit 80% today'}
+        {/* Minimal Habit Cap & Streak Bar */}
+        <div className="mb-6 space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="inline-flex items-center gap-1.5 text-zinc-300">
+              <Flame size={13} color="#fb923c" />
+              <b className="text-white tabular-nums">{habitProg.streak}d</b> streak
+            </span>
+            <span className="inline-flex items-center gap-3 text-zinc-400">
+              <span className="tabular-nums">
+                <b className="text-white">{habitProg.activeCount}/{habitProg.unlockedSlots}</b> habits
+              </span>
+              <span className="inline-flex items-center gap-1 text-sky-300 tabular-nums">
+                <Shield size={12} /> {habitProg.shieldsAvailable}
+              </span>
             </span>
           </div>
-          <div className="today-chip">
-            <Sparkles size={14} style={{ color: '#FFD166' }} />
-            <span>
-              <b>{habitProg.activeCount}/{habitProg.unlockedSlots}</b> habit slots
-              {habitProg.unlockedSlots < habitProg.maxSlots
-                ? ` · ${habitProg.daysToNextSlot}d to unlock +1`
-                : ' · max'}
-            </span>
+          <div className="opal-xp-track">
+            <motion.div
+              className="opal-xp-fill"
+              initial={{ width: 0 }}
+              animate={{ width: `${Math.min(100, (habitProg.progressTowardNext / DAYS_PER_HABIT_UNLOCK) * 100)}%` }}
+              transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+            />
           </div>
-          <button
-            type="button"
-            disabled={habitProg.todayConsistent || shieldUsedToday || habitProg.shieldsAvailable <= 0}
-            onClick={() => habitProg.consumeShield(today)}
-            className="today-chip transition-opacity disabled:opacity-65"
-            title={habitProg.shieldsAvailable > 0 ? 'Use a Freeze Shield to protect your streak today' : 'Earn 1 shield every 7 consistent days'}
-          >
-            <Shield size={14} style={{ color: habitProg.shieldsAvailable > 0 ? '#38bdf8' : 'var(--text-disabled)' }} />
-            <span>
-              <b>{habitProg.shieldsAvailable}</b> shield{habitProg.shieldsAvailable === 1 ? '' : 's'}
-              {shieldUsedToday ? ' · active today' : ''}
-            </span>
-          </button>
+          <div className="flex justify-between text-[11px] text-zinc-500 tabular-nums">
+            <span>{habitProg.progressTowardNext}/{DAYS_PER_HABIT_UNLOCK} consistent days (80%+)</span>
+            <span>{habitProg.unlockedSlots < habitProg.maxSlots ? `Unlocks slot #${habitProg.unlockedSlots + 1}` : 'Max 10'}</span>
+          </div>
         </div>
 
-        {/* Tiny progressive habit slot bar */}
-        {habitProg.unlockedSlots < habitProg.maxSlots && (
-          <div className="mb-4 px-1">
-            <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
-              <div
-                className="h-full rounded-full transition-all duration-500"
-                style={{
-                  width: `${Math.min(100, (habitProg.progressTowardNext / DAYS_PER_HABIT_UNLOCK) * 100)}%`,
-                  background: 'var(--accent-gradient)',
-                }}
-              />
-            </div>
-            <div className="flex justify-between text-[10px] text-slate-400 font-mono mt-1">
-              <span>{habitProg.progressTowardNext}/{DAYS_PER_HABIT_UNLOCK} consistent days</span>
-              <span>Unlocks slot #{habitProg.unlockedSlots + 1} (max {habitProg.maxSlots})</span>
-            </div>
-          </div>
-        )}
-
-        {/* Priority #1 Rollover Lock Banner */}
-        {overdueP1 && (
-          <div className="mb-4 rounded-2xl border border-rose-500/35 bg-rose-500/10 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div className="flex items-start gap-2">
-              <Lock size={16} className="text-rose-400 shrink-0 mt-0.5" />
-              <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider text-rose-300">
-                  Locked · Yesterday&apos;s #1 task unfinished
-                </div>
-                <div className="text-sm font-semibold text-white">{overdueP1.title}</div>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => completeOperation?.(overdueP1.id)}
-                className="btn btn-primary text-xs px-3 py-1.5"
-              >
-                Complete
-              </button>
-              <button
-                type="button"
-                onClick={() => setOverrideOpen(true)}
-                className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-rose-400/40 text-rose-200 hover:bg-rose-500/20"
-              >
-                Defer (-50 XP)
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Quick add Task (Rule of 3 cap) */}
-        <form onSubmit={handleQuickAdd} className="flex items-center gap-2 mb-2.5">
+        {/* Add Habit (strict 5 cap + miss lock) */}
+        <form onSubmit={handleAddHabit} className="flex items-center gap-2 mb-5">
           <input
             type="text"
-            disabled={taskAddDisabled}
-            value={quickTitle}
-            onChange={(e) => setQuickTitle(e.target.value)}
-            placeholder={
-              overdueP1
-                ? 'Locked — complete or defer yesterday’s #1'
-                : taskAtCap
-                ? `Daily task cap reached (${MAX_DAILY_TASKS}/${MAX_DAILY_TASKS})`
-                : `Quick add task (${todayTasksCount}/${MAX_DAILY_TASKS} today)…`
-            }
-            className="flex-1 bg-white/[0.04] border border-white/[0.09] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber/50 disabled:opacity-45 disabled:cursor-not-allowed"
-          />
-          <button
-            type="submit"
-            disabled={taskAddDisabled || !quickTitle.trim() || addingTask}
-            className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold shrink-0 ${
-              taskAddDisabled
-                ? 'bg-white/[0.06] text-slate-500 border border-white/[0.08] cursor-not-allowed'
-                : 'btn btn-primary'
-            }`}
-          >
-            {taskAddDisabled ? <Lock size={14} /> : <Plus size={15} />}
-            Task
-          </button>
-        </form>
-
-        {/* Quick add Habit (Progressive 5 → 10 cap) */}
-        <form onSubmit={handleAddHabit} className="flex items-center gap-2 mb-4">
-          <input
-            type="text"
-            disabled={!habitProg.canAddHabit}
+            disabled={habitAddLocked}
             value={habitTitle}
             onChange={(e) => setHabitTitle(e.target.value)}
             placeholder={
-              !habitProg.canAddHabit
-                ? `Habit cap reached (${habitProg.activeCount}/${habitProg.unlockedSlots}) — stay consistent ${habitProg.daysToNextSlot}d to unlock +1`
-                : `Add routine habit (${habitProg.activeCount}/${habitProg.unlockedSlots} slots)…`
+              missedLock
+                ? 'Hit 80% today to unlock adding habits'
+                : !habitProg.canAddHabit
+                ? `Limit ${habitProg.unlockedSlots} habits — ${habitProg.daysToNextSlot}d to unlock +1`
+                : `Add habit (${habitProg.activeCount}/${habitProg.unlockedSlots})…`
             }
-            className="flex-1 bg-white/[0.03] border border-white/[0.08] rounded-xl px-3.5 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-amber/40 disabled:opacity-45 disabled:cursor-not-allowed"
+            className="flex-1 min-h-[46px] bg-[#0a0a0d] border border-white/[0.09] rounded-2xl px-4 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-sky-400/60 disabled:opacity-45 disabled:cursor-not-allowed"
           />
-          <button
-            type="submit"
-            disabled={!habitProg.canAddHabit || !habitTitle.trim() || addingHabit}
-            className={`flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold shrink-0 ${
-              !habitProg.canAddHabit
-                ? 'bg-white/[0.05] text-slate-500 border border-white/[0.08] cursor-not-allowed'
-                : 'bg-white/[0.08] hover:bg-white/[0.14] text-white border border-white/[0.1]'
-            }`}
-          >
-            {!habitProg.canAddHabit ? <Lock size={12} /> : <Plus size={13} />}
-            Habit
+          <button type="submit" disabled={habitAddLocked || !habitTitle.trim() || addingHabit} className="opal-3d-btn min-h-[46px] shrink-0">
+            {habitAddLocked ? <Lock size={14} /> : <Plus size={16} />}
+            Add
           </button>
         </form>
 
-        {onVacation ? (
-          <section className="dg-card dm-vacation">
-            <b><Leaf size={15} /> Rest day</b>
-            <p className="dg-sub">Habits and tasks are paused today — your streak is safe. Budget still logs normally.</p>
-          </section>
-        ) : (
-          <NextUpHero
-            item={hero}
-            busy={hero ? busy.has(hero.id) : false}
-            onDone={toggleItem}
-            onSkip={skip}
-            leftCount={model.left}
-            allDone={allDone}
-          />
-        )}
-
-        <div className="tdy-timeline">
-          {SECTIONS.map(sec => (
-            <TimelineSection
-              key={sec.id}
-              section={sec}
-              items={model.bySection[sec.id]}
-              phase={phaseOf(sec.id)}
-              expanded={isExpanded(sec.id)}
-              onToggleExpand={() => setExpanded(e => ({ ...e, [sec.id]: !isExpanded(sec.id) }))}
-              onToggleItem={toggleItem}
-              busy={busy}
-            />
-          ))}
+        {/* Flat Swipeable Habits List (NO morning/afternoon/evening) */}
+        <div className="space-y-2.5 mb-7">
+          {activeHabits.length === 0 ? (
+            <div className="opal-3d-card p-8 text-center text-sm text-zinc-500">
+              No habits yet. Start small — add up to 5.
+            </div>
+          ) : (
+            activeHabits.map((h) => (
+              <SwipeHabitRow
+                key={h.id}
+                habit={h}
+                done={doneIds.has(h.id)}
+                skipped={skipIds.has(h.id)}
+                canShield={habitProg.shieldsAvailable > 0 && !habitProg.shieldsUsed.includes(today)}
+                busy={busy.has(h.id)}
+                onComplete={(item) => withBusy(item.id, () => cycleHabitState?.(item.id, today, 'completed'))}
+                onUndo={(item) => withBusy(item.id, () => cycleHabitState?.(item.id, today, 'none'))}
+                onSkipOrShield={(item) => withBusy(item.id, () => {
+                  if (habitProg.shieldsAvailable > 0 && !habitProg.shieldsUsed.includes(today)) {
+                    habitProg.consumeShield(today)
+                  }
+                  return cycleHabitState?.(item.id, today, 'rest')
+                })}
+                onDelete={(item) => {
+                  if (confirm(`Delete habit "${item.title}"?`)) deleteHabit?.(item.id)
+                }}
+              />
+            ))
+          )}
         </div>
+
+        {/* Tiny Collapsed Tracker (Weight, Sleep From→To, Bad Screen Time — 0 XP) */}
+        <section className="opal-3d-card mb-4 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => { hapticTap(); setTrackerOpen((o) => !o) }}
+            className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left"
+          >
+            <span className="flex items-center gap-2 text-xs font-semibold text-zinc-300">
+              {trackerOpen ? <ChevronDown size={15} className="text-sky-400" /> : <ChevronRight size={15} className="text-zinc-500" />}
+              Quick log
+            </span>
+            <span className="text-[11px] text-zinc-500 tabular-nums">
+              {weight ? `${weight}kg` : '—'} · {sleepDur != null ? `${sleepDur}h` : '—'} · {badScreenHrs ? `${badScreenHrs}h screen` : '—'}
+            </span>
+          </button>
+
+          <AnimatePresence initial={false}>
+            {trackerOpen && (
+              <motion.form
+                onSubmit={saveTracker}
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.22 }}
+                className="overflow-hidden border-t border-white/[0.06]"
+              >
+                <div className="p-4 space-y-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="space-y-1 text-[11px] text-zinc-400">
+                      <span className="inline-flex items-center gap-1"><Scale size={11} /> Weight (kg)</span>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        step="0.1"
+                        value={weight}
+                        onChange={(e) => setWeight(e.target.value)}
+                        placeholder="72.0"
+                        className="w-full rounded-xl bg-black border border-white/[0.1] px-3 py-2 text-sm text-white tabular-nums focus:outline-none focus:border-sky-400/60"
+                      />
+                    </label>
+                    <label className="space-y-1 text-[11px] text-zinc-400">
+                      <span className="inline-flex items-center gap-1"><Smartphone size={11} /> Bad screen (hrs)</span>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        step="0.5"
+                        min="0"
+                        max="24"
+                        value={badScreenHrs}
+                        onChange={(e) => setBadScreenHrs(e.target.value)}
+                        placeholder="1.5"
+                        className="w-full rounded-xl bg-black border border-white/[0.1] px-3 py-2 text-sm text-white tabular-nums focus:outline-none focus:border-orange-400/60"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="space-y-1 text-[11px] text-zinc-400">
+                    <span className="inline-flex items-center justify-between w-full">
+                      <span className="inline-flex items-center gap-1"><Moon size={11} /> Sleep (from → to)</span>
+                      {sleepDur != null && <span className="text-sky-300 tabular-nums">{sleepDur}h</span>}
+                    </span>
+                    <div className="grid grid-cols-2 gap-3">
+                      <input
+                        type="time"
+                        value={sleepFrom}
+                        onChange={(e) => setSleepFrom(e.target.value)}
+                        className="w-full rounded-xl bg-black border border-white/[0.1] px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-400/60"
+                      />
+                      <input
+                        type="time"
+                        value={sleepTo}
+                        onChange={(e) => setSleepTo(e.target.value)}
+                        className="w-full rounded-xl bg-black border border-white/[0.1] px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-400/60"
+                      />
+                    </div>
+                  </div>
+
+                  <button type="submit" className="opal-3d-btn w-full min-h-[40px] text-xs">
+                    {trackerSaved ? <><Check size={14} /> Saved</> : 'Save log (no XP)'}
+                  </button>
+                </div>
+              </motion.form>
+            )}
+          </AnimatePresence>
+        </section>
+
+        {/* Single Minimal Daily Reflection */}
+        <section className="opal-3d-card p-4 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-300">
+              <PenLine size={13} className="text-sky-400" /> Daily reflection
+            </span>
+            {refSaved && <span className="text-[11px] text-emerald-400">Saved</span>}
+          </div>
+          <textarea
+            rows={2}
+            value={reflection}
+            onChange={(e) => saveReflection(e.target.value)}
+            placeholder="One line about today…"
+            className="w-full resize-none bg-black border border-white/[0.08] rounded-xl px-3 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-sky-400/50"
+          />
+        </section>
 
         <HabitUnlockModal
           open={habitProg.newlyUnlocked}
           slots={habitProg.unlockedSlots}
           onClose={() => habitProg.persistUnlock()}
-        />
-
-        <PriorityOverrideModal
-          open={overrideOpen}
-          task={overdueP1}
-          onClose={() => setOverrideOpen(false)}
-          onConfirm={handleOverride}
         />
       </div>
     </AppShell>

@@ -37,6 +37,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion'
 import SubscriptionsPanel from '@/components/budget/SubscriptionsPanel'
 import SavingsPanel from '@/components/budget/SavingsPanel'
+import BudgetModeSwitch from '@/components/budget/BudgetModeSwitch'
 import { useLocalPref } from '@/lib/hooks/useLocalPref'
 
 // Map category icons
@@ -1332,6 +1333,7 @@ export default function BudgetPage() {
   return (
     <AppShell>
       <div className="page-container max-w-[1400px] bud-tabs-wrap">
+        <BudgetModeSwitch />
         <div className="tl-tabs bud-tabs" role="tablist" aria-label="Budget sections">
           {BUDGET_TABS.map(({ id, label, icon: Icon }) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'is-on' : ''} onClick={() => setTab(id)}><Icon size={13} /> {label}</button>
