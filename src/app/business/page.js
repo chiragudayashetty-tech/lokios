@@ -1,172 +1,213 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Building2, ChevronLeft, ChevronRight, Download, Trash2, Plus, ExternalLink } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
+import { Plus, Trash2, ChevronDown } from 'lucide-react'
 import AppShell from '@/components/layout/AppShell'
-import WinterLoader from '@/components/ui/WinterLoader'
-import SchemaHint from '@/components/ui/SchemaHint'
-import SubscriptionsPanel from '@/components/budget/SubscriptionsPanel'
 import BudgetModeSwitch from '@/components/budget/BudgetModeSwitch'
+import SubscriptionsPanel from '@/components/budget/SubscriptionsPanel'
 import { useOSSlice } from '@/lib/context/OSContext'
 import { getLocalDateStr } from '@/lib/utils/dates'
-import { isMissingSchema } from '@/lib/utils/schema'
-import { BIZ_CATEGORIES, PAYMENT_MODES, bizCategory, inr, fetchBusinessExpenses, addBusinessExpense, deleteBusinessExpense, monthSummary, monthKey, shiftMonth, monthLabel, toCsv } from '@/lib/utils/businessExpenses'
+import { hapticSuccess, hapticTap } from '@/lib/utils/celebrate'
+import {
+  BIZ_CATEGORIES,
+  bizCategory,
+  fetchBusinessExpenses,
+  addBusinessExpense,
+  deleteBusinessExpense,
+  monthSummary,
+  monthKey,
+  monthLabel,
+} from '@/lib/utils/businessExpenses'
 
-const MIGRATION = 'supabase/migrations/20261106_business_expenses.sql'
-const fmtDay = (ds) => new Date(`${ds}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-
-function AddForm({ userId, onSaved }) {
-  const blank = { amount: '', category: 'software', vendor: '', description: '', date: getLocalDateStr(), payment_mode: 'upi', receipt_url: '' }
-  const [f, setF] = useState(blank)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(null)
-  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
-  const save = async (e) => {
-    e.preventDefault()
-    if (!userId || busy) return
-    setBusy(true); setError(null)
-    const res = await addBusinessExpense(userId, f)
-    setBusy(false)
-    if (res.error) { setError(res.error.message); return }
-    setF({ ...blank, category: f.category, payment_mode: f.payment_mode, date: f.date })
-    onSaved()
-  }
+function Accordion({ id, openId, setOpenId, title, right, children }) {
+  const isOpen = openId === id
   return (
-    <form className="pf-card bx-form" onSubmit={save}>
-      <div className="pf-card-head">Log a business expense</div>
-      <div className="bx-row">
-        <label className="bx-amount"><span>₹</span><input className="input" type="number" min="1" step="any" inputMode="decimal" value={f.amount} onChange={set('amount')} placeholder="Amount" aria-label="Amount" required /></label>
-        <input className="input" type="date" value={f.date} onChange={set('date')} aria-label="Date" />
-      </div>
-      <div className="bx-chips" role="radiogroup" aria-label="Category">
-        {BIZ_CATEGORIES.map((c) => (
-          <button key={c.id} type="button" role="radio" aria-checked={f.category === c.id} className={`tk-chip ${f.category === c.id ? 'is-on' : ''}`} onClick={() => setF((x) => ({ ...x, category: c.id }))}>
-            <i className="bx-dot" style={{ background: c.color }} /> {c.label}
-          </button>
-        ))}
-      </div>
-      <div className="bx-row">
-        <input className="input" value={f.vendor} onChange={set('vendor')} placeholder="Paid to (vendor)" aria-label="Vendor" />
-        <input className="input" value={f.description} onChange={set('description')} placeholder="What for?" aria-label="Description" />
-      </div>
-      <div className="bx-row">
-        <div className="bx-chips" role="radiogroup" aria-label="Payment mode">
-          {PAYMENT_MODES.map((m) => <button key={m} type="button" role="radio" aria-checked={f.payment_mode === m} className={`tk-chip ${f.payment_mode === m ? 'is-on' : ''}`} onClick={() => setF((x) => ({ ...x, payment_mode: m }))}>{m.toUpperCase()}</button>)}
-        </div>
-        <input className="input" type="url" value={f.receipt_url} onChange={set('receipt_url')} placeholder="Receipt / invoice link (optional)" aria-label="Receipt link" />
-      </div>
-      {error && <p className="tm-warn">Couldn&apos;t save: {error}</p>}
-      <button type="submit" className="btn btn-primary" disabled={busy || !f.amount}><Plus size={16} /> {busy ? 'Saving…' : 'Add expense'}</button>
-    </form>
+    <div className="opal-3d-card overflow-hidden">
+      <button
+        type="button"
+        onClick={() => { hapticTap(); setOpenId(isOpen ? null : id) }}
+        className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left"
+      >
+        <span className="text-sm font-semibold text-[#f2ece4]">{title}</span>
+        <span className="flex items-center gap-2">
+          {right !== undefined && <span className="text-xs font-mono text-[#838c87]">{right}</span>}
+          <ChevronDown size={15} className={`text-[#838c87] transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+        </span>
+      </button>
+      <AnimatePresence initial={false}>
+        {isOpen && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="overflow-hidden border-t border-white/[0.06]"
+          >
+            <div className="p-4">{children}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   )
 }
 
-export default function BusinessExpensesPage() {
+export default function BusinessPage() {
   const { user } = useOSSlice('auth')
-  const [state, setState] = useState({ rows: [], loading: true, missing: false })
-  const [month, setMonth] = useState(() => monthKey())
+  const today = getLocalDateStr()
+  const thisMonth = monthKey()
 
-  const load = useCallback(async () => {
+  const [rows, setRows] = useState([])
+  const [openId, setOpenId] = useState(null)
+  const [amount, setAmount] = useState('')
+  const [category, setCategory] = useState(BIZ_CATEGORIES[0]?.id || 'other')
+  const [vendor, setVendor] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const reload = async () => {
     if (!user?.id) return
-    const { rows, error } = await fetchBusinessExpenses(user.id)
-    setState({ rows, loading: false, missing: isMissingSchema(error) })
-  }, [user?.id])
-  useEffect(() => { load() }, [load])
-
-  const cur = useMemo(() => monthSummary(state.rows, month), [state.rows, month])
-  const prev = useMemo(() => monthSummary(state.rows, shiftMonth(month, -1)), [state.rows, month])
-  const trend = useMemo(() => [-5, -4, -3, -2, -1, 0].map((n) => monthSummary(state.rows, shiftMonth(month, n))), [state.rows, month])
-  const yearTotal = useMemo(() => state.rows.filter((r) => String(r.date).startsWith(month.slice(0, 4))).reduce((s, r) => s + Number(r.amount || 0), 0), [state.rows, month])
-  const peak = Math.max(1, ...trend.map((t) => t.total))
-  const delta = prev.total ? Math.round(((cur.total - prev.total) / prev.total) * 100) : null
-
-  const remove = async (r) => {
-    if (!confirm(`Delete ${inr(r.amount)} · ${r.description || bizCategory(r.category).label}?`)) return
-    await deleteBusinessExpense(user.id, r.id)
-    load()
-  }
-  const exportCsv = () => {
-    const blob = new Blob([toCsv(cur.rows)], { type: 'text/csv' })
-    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `business-expenses-${month}.csv` })
-    a.click(); URL.revokeObjectURL(a.href)
+    const res = await fetchBusinessExpenses(user.id)
+    setRows(res?.rows || [])
   }
 
-  if (state.loading) return <AppShell><WinterLoader label="Loading business expenses" /></AppShell>
+  useEffect(() => { reload() }, [user?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const summary = useMemo(() => monthSummary(rows, thisMonth), [rows, thisMonth])
+
+  const handleAdd = async (e) => {
+    e.preventDefault()
+    if (!user?.id || !amount || saving) return
+    setSaving(true)
+    try {
+      const res = await addBusinessExpense(user.id, {
+        amount,
+        category,
+        vendor,
+        date: today,
+      })
+      if (!res?.error) {
+        hapticSuccess()
+        setAmount('')
+        setVendor('')
+        await reload()
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleDelete = async (id) => {
+    if (!user?.id) return
+    await deleteBusinessExpense(user.id, id)
+    setRows((prev) => prev.filter((r) => r.id !== id))
+    hapticTap()
+  }
 
   return (
     <AppShell>
-      <div className="page-container bx-page">
+      <div className="page-container" style={{ maxWidth: 660 }}>
         <BudgetModeSwitch />
-        <header className="tk-head">
+
+        <section className="opal-3d-card opal-3d-card-accent p-5 mb-4 flex items-center justify-between gap-3">
           <div>
-            <h1 className="page-title flex items-center gap-3"><Building2 className="text-amber" /> Business expenses</h1>
-            <p className="page-subtitle">Business spend — kept apart from your personal budget.</p>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#86c5a9]">
+              Business · {monthLabel(thisMonth)}
+            </div>
+            <div className="text-3xl font-bold text-[#f2ece4] tabular-nums mt-0.5">
+              ₹{Math.round(summary.total).toLocaleString('en-IN')}
+            </div>
           </div>
-        </header>
-
-        {state.missing ? <SchemaHint feature="Business expenses" file={MIGRATION} /> : <AddForm userId={user?.id} onSaved={load} />}
-
-        {!state.missing && (
-          <section className="pf-card">
-            <div className="pf-card-head">Monthly business subscriptions</div>
-            <SubscriptionsPanel userId={user?.id} scope="business" onLogged={load} />
-          </section>
-        )}
-
-        <section className="pf-card bx-month">
-          <div className="bx-month-head">
-            <button type="button" className="tl-icon" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Previous month"><ChevronLeft size={16} /></button>
-            <b>{monthLabel(month)}</b>
-            <button type="button" className="tl-icon" onClick={() => setMonth(shiftMonth(month, 1))} disabled={month >= monthKey()} aria-label="Next month"><ChevronRight size={16} /></button>
-            {cur.count > 0 && <button type="button" className="tk-chip bx-export" onClick={exportCsv}><Download size={13} /> CSV</button>}
-          </div>
-          <div className="bx-stats">
-            <div><span>This month</span><b>{inr(cur.total)}</b><small>{cur.count} expense{cur.count === 1 ? '' : 's'}{delta !== null ? ` · ${delta >= 0 ? '+' : ''}${delta}% vs last month` : ''}</small></div>
-            <div><span>Last month</span><b>{inr(prev.total)}</b><small>{monthLabel(prev.month)}</small></div>
-            <div><span>{month.slice(0, 4)} so far</span><b>{inr(yearTotal)}</b><small>all categories</small></div>
-          </div>
-
-          {cur.byCategory.length > 0 && (
-            <ul className="bx-cats" aria-label="Spend by category">
-              {cur.byCategory.map((c) => (
-                <li key={c.id}>
-                  <span className="bx-cat-name"><i className="bx-dot" style={{ background: c.color }} /> {c.label}</span>
-                  <span className="bx-bar"><i style={{ width: `${(c.amount / cur.total) * 100}%`, background: c.color }} /></span>
-                  <b>{inr(c.amount)}</b>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <div className="bx-trend" aria-label="Last 6 months">
-            {trend.map((t) => (
-              <button key={t.month} type="button" className={`bx-trend-col ${t.month === month ? 'is-on' : ''}`} onClick={() => setMonth(t.month)} title={`${monthLabel(t.month)}: ${inr(t.total)}`}>
-                <span className="bx-trend-bar"><i style={{ height: `${(t.total / peak) * 100}%` }} /></span>
-                <small>{new Date(`${t.month}-15T12:00:00`).toLocaleDateString('en-US', { month: 'short' })}</small>
-              </button>
-            ))}
+          <div className="text-right">
+            <div className="text-[11px] text-[#838c87]">Entries</div>
+            <div className="text-lg font-mono font-bold text-[#f2ece4]">{summary.count}</div>
           </div>
         </section>
 
-        <section className="pf-card">
-          <div className="pf-card-head">{monthLabel(month)} · entries</div>
-          {cur.rows.length === 0 ? <p className="bx-empty">No business expenses logged this month.</p> : (
-            <ul className="bx-list">
-              {cur.rows.map((r) => (
-                <li key={r.id}>
-                  <i className="bx-dot" style={{ background: bizCategory(r.category).color }} />
-                  <div className="bx-item">
-                    <b>{r.description || bizCategory(r.category).label}</b>
-                    <small>{fmtDay(r.date)} · {bizCategory(r.category).label}{r.vendor ? ` · ${r.vendor}` : ''}{r.payment_mode ? ` · ${r.payment_mode.toUpperCase()}` : ''}</small>
+        <form onSubmit={handleAdd} className="opal-3d-card p-3.5 mb-4 space-y-2.5">
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              type="number"
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="Amount (₹)"
+              className="rounded-xl bg-[#0d1112] border border-white/[0.1] px-3 py-2.5 text-sm text-[#f2ece4] font-mono placeholder:text-[#838c87] focus:outline-none focus:border-[#86c5a9]/60"
+            />
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="rounded-xl bg-[#0d1112] border border-white/[0.1] px-3 py-2.5 text-sm text-[#f2ece4] focus:outline-none focus:border-[#86c5a9]/60"
+            >
+              {BIZ_CATEGORIES.map((c) => (
+                <option key={c.id} value={c.id}>{c.label}</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={vendor}
+              onChange={(e) => setVendor(e.target.value)}
+              placeholder="Vendor / note (optional)"
+              className="flex-1 rounded-xl bg-[#0d1112] border border-white/[0.1] px-3 py-2.5 text-sm text-[#f2ece4] placeholder:text-[#838c87] focus:outline-none focus:border-[#86c5a9]/60"
+            />
+            <button type="submit" disabled={!amount || saving} className="opal-3d-btn shrink-0">
+              <Plus size={15} /> Add
+            </button>
+          </div>
+        </form>
+
+        <div className="space-y-2.5">
+          <Accordion id="entries" openId={openId} setOpenId={setOpenId} title="Recent expenses" right={summary.rows.length}>
+            {summary.rows.length === 0 ? (
+              <div className="text-xs text-[#838c87]">No business expenses this month.</div>
+            ) : (
+              <div className="divide-y divide-white/[0.06]">
+                {summary.rows.slice(0, 15).map((r) => (
+                  <div key={r.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="text-[#f2ece4] font-medium truncate">{r.vendor || r.description || bizCategory(r.category).label}</div>
+                      <div className="text-[10px] text-[#838c87]">{r.date} · {bizCategory(r.category).label}</div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono font-bold text-[#f2ece4]">₹{Math.round(Number(r.amount) || 0)}</span>
+                      <button type="button" onClick={() => handleDelete(r.id)} className="text-[#838c87] hover:text-[#e07a7a]" aria-label="Delete expense">
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
                   </div>
-                  {r.receipt_url && <a href={r.receipt_url} target="_blank" rel="noreferrer" className="tl-icon" aria-label="Open receipt"><ExternalLink size={13} /></a>}
-                  <b className="bx-amt">{inr(r.amount)}</b>
-                  <button type="button" className="tl-icon" onClick={() => remove(r)} aria-label="Delete expense"><Trash2 size={13} /></button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+                ))}
+              </div>
+            )}
+          </Accordion>
+
+          <Accordion id="cats" openId={openId} setOpenId={setOpenId} title="By category" right={summary.byCategory.length}>
+            {summary.byCategory.length === 0 ? (
+              <div className="text-xs text-[#838c87]">No data yet.</div>
+            ) : (
+              <div className="space-y-2.5">
+                {summary.byCategory.map((c) => {
+                  const pct = summary.total ? Math.round((c.amount / summary.total) * 100) : 0
+                  return (
+                    <div key={c.id} className="space-y-1">
+                      <div className="flex justify-between text-xs">
+                        <span className="text-[#f2ece4]">{c.label}</span>
+                        <span className="font-mono text-[#b9beb9]">₹{Math.round(c.amount)} ({pct}%)</span>
+                      </div>
+                      <div className="opal-xp-track">
+                        <div className="opal-xp-fill" style={{ width: `${Math.max(3, pct)}%` }} />
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </Accordion>
+
+          <Accordion id="bizsubs" openId={openId} setOpenId={setOpenId} title="Recurring subscriptions">
+            <SubscriptionsPanel userId={user?.id} scope="business" onLogged={reload} />
+          </Accordion>
+        </div>
       </div>
     </AppShell>
   )

@@ -1,38 +1,40 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   LOKIOS · Pure Matte Black Minimal Design System
-   Pitch black (#000000) canvas, airy spacing, electric blue / ice cyan
-   and warm orange accents. Subtle, silky motion — zero clutter.
+   LOKIOS · Editorial Slate & Sage Theme
+   Warm graphite-slate (#0D1112), soft stone cards (#151A1C), warm ivory ink
+   (#F2ECE4), botanical sage primary (#86C5A9), and terracotta accents (#E69A5B).
    ═══════════════════════════════════════════════════════════════════════════ */
 
 :root {
-  --bg-primary: #000000 !important;
-  --bg-secondary: #0a0a0d !important;
-  --bg-tertiary: #111115 !important;
-  --ink-0: #000000 !important;
-  --ink-1: #0a0a0d !important;
-  --ink-2: #111115 !important;
-  --ink-3: #18181d !important;
-  --accent-primary: #38bdf8 !important;
-  --accent-secondary: #7dd3fc !important;
-  --accent-2: #7dd3fc !important;
-  --accent-glow: rgba(56, 189, 248, 0.22) !important;
-  --accent-gradient: linear-gradient(135deg, #38bdf8 0%, #7dd3fc 100%) !important;
-  --warning: #fb923c !important;
-  --success: #34d399 !important;
-  --danger: #f87171 !important;
-  --border-color: rgba(255, 255, 255, 0.08) !important;
-  --border-strong: rgba(255, 255, 255, 0.14) !important;
+  --bg-primary: #0d1112 !important;
+  --bg-secondary: #151a1c !important;
+  --bg-tertiary: #1c2225 !important;
+  --ink-0: #0d1112 !important;
+  --ink-1: #151a1c !important;
+  --ink-2: #1c2225 !important;
+  --ink-3: #242b2f !important;
+  --text-primary: #f2ece4 !important;
+  --text-secondary: #b9beb9 !important;
+  --text-muted: #838c87 !important;
+  --accent-primary: #86c5a9 !important;
+  --accent-secondary: #a8d8c2 !important;
+  --accent-2: #e69a5b !important;
+  --accent-glow: rgba(134, 197, 169, 0.2) !important;
+  --accent-gradient: linear-gradient(135deg, #86c5a9 0%, #6cb192 100%) !important;
+  --warning: #e69a5b !important;
+  --success: #86c5a9 !important;
+  --danger: #e07a7a !important;
+  --border-color: rgba(242, 236, 228, 0.085) !important;
+  --border-strong: rgba(242, 236, 228, 0.16) !important;
 }
 
 html,
 body {
-  background: #000000 !important;
-  color: #f4f4f5 !important;
+  background: #0d1112 !important;
+  color: #f2ece4 !important;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
 }
 
-/* Remove any legacy background wallpaper or radial glow */
 body::before,
 body::after {
   content: none !important;
@@ -41,23 +43,23 @@ body::after {
 
 .app-shell,
 .main-content {
-  background: #000000 !important;
+  background: #0d1112 !important;
   position: relative;
   z-index: 1;
 }
 
-/* ── Matte Black Surface Cards ──────────────────────────────────────────── */
+/* ── Editorial Stone Cards ──────────────────────────────────────────────── */
 .opal-3d-card {
   position: relative;
-  background: #0a0a0d;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #151a1c;
+  border: 1px solid rgba(242, 236, 228, 0.085);
   border-radius: 20px;
   transition: border-color 180ms ease, background 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .opal-3d-card-accent {
-  background: #0c0f14;
-  border-color: rgba(56, 189, 248, 0.32);
+  background: #18211e;
+  border-color: rgba(134, 197, 169, 0.32);
 }
 
 .opal-tap {
@@ -68,7 +70,7 @@ body::after {
   transform: scale(0.965);
 }
 
-/* ── Primary Button (Crisp Ice / Electric Blue) ─────────────────────────── */
+/* ── Primary Button (Botanical Sage) ────────────────────────────────────── */
 .opal-3d-btn {
   display: inline-flex;
   align-items: center;
@@ -78,8 +80,8 @@ body::after {
   padding: 0 18px;
   border-radius: 14px;
   border: none;
-  background: #38bdf8;
-  color: #04121d;
+  background: #86c5a9;
+  color: #0d1512;
   font-weight: 700;
   font-size: 0.875rem;
   letter-spacing: -0.01em;
@@ -88,18 +90,18 @@ body::after {
   transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease, background 160ms ease;
 }
 .opal-3d-btn:hover:not(:disabled) {
-  background: #7dd3fc;
+  background: #a0d5bd;
 }
 .opal-3d-btn:active:not(:disabled) {
   transform: scale(0.96);
 }
 .opal-3d-btn:disabled {
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.3);
+  background: rgba(242, 236, 228, 0.06);
+  color: rgba(242, 236, 228, 0.3);
   cursor: not-allowed;
 }
 
-/* ── Minimal Top Level Capsule ──────────────────────────────────────────── */
+/* ── Compact Top Progress Capsule ───────────────────────────────────────── */
 .opal-hud {
   display: flex;
   align-items: center;
@@ -111,13 +113,13 @@ body::after {
   border-radius: 18px;
   text-decoration: none;
   color: inherit;
-  background: #0a0a0d;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #151a1c;
+  border: 1px solid rgba(242, 236, 228, 0.085);
   -webkit-tap-highlight-color: transparent;
   transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease;
 }
 .opal-hud:hover {
-  border-color: rgba(56, 189, 248, 0.3);
+  border-color: rgba(134, 197, 169, 0.35);
 }
 .opal-hud:active {
   transform: scale(0.985);
@@ -131,30 +133,29 @@ body::after {
   place-items: center;
   flex-shrink: 0;
   overflow: hidden;
-  background: #000;
-  border: 1px solid rgba(56, 189, 248, 0.25);
+  background: #0d1112;
+  border: 1px solid rgba(134, 197, 169, 0.28);
 }
 
-/* Clean progress track */
 .opal-xp-track {
   position: relative;
   height: 5px;
   width: 100%;
   border-radius: 999px;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.09);
+  background: rgba(242, 236, 228, 0.09);
 }
 .opal-xp-fill {
   height: 100%;
   border-radius: 999px;
-  background: #38bdf8;
+  background: #86c5a9;
   transition: width 480ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .opal-xp-fill-orange {
-  background: #fb923c;
+  background: #e69a5b;
 }
 .opal-xp-fill-emerald {
-  background: #34d399;
+  background: #86c5a9;
 }
 
 /* ── Check Button ───────────────────────────────────────────────────────── */
@@ -166,7 +167,7 @@ body::after {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1.5px solid rgba(255, 255, 255, 0.24);
+  border: 1.5px solid rgba(242, 236, 228, 0.24);
   background: transparent;
   color: transparent;
   cursor: pointer;
@@ -177,41 +178,41 @@ body::after {
   transform: scale(0.84);
 }
 .opal-check.is-priority {
-  border-color: #fb923c;
-  background: rgba(251, 146, 60, 0.1);
+  border-color: #e69a5b;
+  background: rgba(230, 154, 91, 0.12);
 }
 .opal-check.is-done {
-  background: #34d399;
-  border-color: #34d399;
-  color: #032116;
+  background: #86c5a9;
+  border-color: #86c5a9;
+  color: #0d1512;
 }
 
-/* ── Airy Page Typography ───────────────────────────────────────────────── */
+/* ── Airy Typography ────────────────────────────────────────────────────── */
 .page-container {
-  max-width: 760px !important;
+  max-width: 740px !important;
   padding-top: 8px !important;
 }
 .page-title {
   font-weight: 700 !important;
   letter-spacing: -0.025em !important;
-  color: #fafafa !important;
+  color: #f2ece4 !important;
 }
 .page-subtitle {
-  color: #8f8f99 !important;
+  color: #8f9893 !important;
   font-size: 0.875rem !important;
 }
 
-/* ── Minimal Sidebar (Desktop) ──────────────────────────────────────────── */
+/* ── Desktop Sidebar ────────────────────────────────────────────────────── */
 .sidebar {
-  background: #050507 !important;
-  border-right: 1px solid rgba(255, 255, 255, 0.07) !important;
+  background: #0a0e0f !important;
+  border-right: 1px solid rgba(242, 236, 228, 0.07) !important;
 }
 .nav-item.active {
-  color: #38bdf8 !important;
+  color: #86c5a9 !important;
 }
 .nav-active-pill {
-  background: rgba(56, 189, 248, 0.12) !important;
-  border: 1px solid rgba(56, 189, 248, 0.24) !important;
+  background: rgba(134, 197, 169, 0.12) !important;
+  border: 1px solid rgba(134, 197, 169, 0.26) !important;
 }
 
 /* ── Floating 5-Tab Dock (iPhone 17 Pro Max) ────────────────────────────── */
@@ -237,9 +238,9 @@ body::after {
     height: 64px !important;
     padding: 5px !important;
     border-radius: 24px !important;
-    background: rgba(12, 12, 15, 0.92) !important;
-    border: 1px solid rgba(255, 255, 255, 0.1) !important;
-    box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.95) !important;
+    background: rgba(21, 26, 28, 0.94) !important;
+    border: 1px solid rgba(242, 236, 228, 0.1) !important;
+    box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.72) !important;
     backdrop-filter: blur(24px) !important;
     -webkit-backdrop-filter: blur(24px) !important;
   }
@@ -249,11 +250,11 @@ body::after {
     border-radius: 18px !important;
     gap: 3px !important;
     font-weight: 600 !important;
-    color: rgba(255, 255, 255, 0.5) !important;
+    color: rgba(242, 236, 228, 0.48) !important;
     -webkit-tap-highlight-color: transparent;
   }
   .mobile-dock-item.is-active {
-    color: #38bdf8 !important;
+    color: #86c5a9 !important;
   }
   .mobile-dock-item span {
     font-size: 10px !important;
@@ -261,14 +262,7 @@ body::after {
   }
   .mobile-dock-pill {
     border-radius: 18px !important;
-    background: rgba(56, 189, 248, 0.14) !important;
-    border: 1px solid rgba(56, 189, 248, 0.25) !important;
+    background: rgba(134, 197, 169, 0.14) !important;
+    border: 1px solid rgba(134, 197, 169, 0.28) !important;
   }
-}
-
-/* Match legacy Budget/Business card tones to matte black */
-.budget-page,
-.dg-card,
-.hud-panel {
-  --bg-card: #0a0a0d;
 }
