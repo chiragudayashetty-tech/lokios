@@ -18,7 +18,7 @@ let logsHaveCompletedAt = null
  * Calculates prior consecutive missed/failed scheduled days before targetDateStr for a habit.
  * Returns count of prior consecutive missed days.
  */
-export function getConsecutiveMisses(habitId, targetDateStr, allLogs, habit) {
+function getConsecutiveMisses(habitId, targetDateStr, allLogs, habit) {
   if (!habit) return 0
   const freqDays = habit.frequency_days || [0, 1, 2, 3, 4, 5, 6]
   let consecutiveMisses = 0

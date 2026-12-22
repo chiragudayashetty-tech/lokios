@@ -3,14 +3,14 @@
 import { daysLate } from '@/lib/utils/restart'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { XP_REWARDS, DIFFICULTY_LEVELS } from '@/lib/constants'
+import { DIFFICULTY_LEVELS } from '@/lib/constants'
 import { robustAwardXP, robustRemoveXP } from '@/lib/utils/xpFallback'
 import { escalatingPenalty } from '@/lib/utils/xpRules'
 import { getLocalDateStr } from '@/lib/utils/dates'
 import { isMissingSchema } from '@/lib/utils/schema'
 import { toStatCat } from '@/lib/actions/taskStats'
 import { completeTaskAction } from '@/lib/actions/taskComplete'
-import { settleTaskBlocks, unsettleTaskBlocks } from '@/lib/utils/blockRewards'
+import { unsettleTaskBlocks } from '@/lib/utils/blockRewards'
 
 // Map quest/task category IDs to canonical stat_category keys used by XP page
 

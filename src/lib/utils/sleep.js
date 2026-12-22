@@ -3,12 +3,12 @@
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 
 /** Minutes of a bedtime measured from noon, so 23:00 and 01:00 sit next to each other. */
-export const bedMinutesFromNoon = (iso) => {
+const bedMinutesFromNoon = (iso) => {
   const d = new Date(iso)
   return ((d.getHours() + 12) % 24) * 60 + d.getMinutes()
 }
 
-export function median(list) {
+function median(list) {
   if (!list.length) return null
   const s = [...list].sort((a, b) => a - b)
   const m = Math.floor(s.length / 2)
@@ -16,7 +16,7 @@ export function median(list) {
 }
 
 /** Duration points: full for 7.5–9h, linear to 0 at 4h and 12h. */
-export function durationPoints(minutes) {
+function durationPoints(minutes) {
   const h = minutes / 60
   if (h >= 7.5 && h <= 9) return 50
   if (h < 7.5) return clamp(50 * (h - 4) / 3.5, 0, 50)
@@ -24,7 +24,7 @@ export function durationPoints(minutes) {
 }
 
 /** Consistency points: full within ±30 min of the 7-night median bedtime, 0 beyond ±2h. */
-export function consistencyPoints(bedtimeIso, history = []) {
+function consistencyPoints(bedtimeIso, history = []) {
   const prior = history.filter((l) => l.bedtime).map((l) => bedMinutesFromNoon(l.bedtime)).filter(Number.isFinite).slice(0, 7)
   if (prior.length < 3) return 25 // not enough nights to judge yet
   const off = Math.abs(bedMinutesFromNoon(bedtimeIso) - median(prior))
@@ -54,34 +54,13 @@ export function sleepWindow(dateStr, bedHHMM, wakeHHMM) {
   return { bedtime: bed.toISOString(), wake_time: wake.toISOString() }
 }
 
-export const hhmmOf = (iso) => {
+const hhmmOf = (iso) => {
   const d = new Date(iso)
   if (!iso || Number.isNaN(d.getTime())) return ''
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-export const formatDuration = (minutes) => `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`
-
-export function scoreTone(score) {
-  if (score >= 85) return { label: 'Excellent', color: 'var(--success)' }
-  if (score >= 70) return { label: 'Good', color: 'var(--info)' }
-  if (score >= 50) return { label: 'Fair', color: 'var(--warning)' }
-  return { label: 'Poor', color: 'var(--danger)' }
-}
-
-/**
- * Sleep routine rule: asleep before 01:00, awake before 09:00, and 7–9 hours of sleep.
- * Times are local; a bedtime after 18:00 counts as "before 1am" for the next morning.
- */
-export function sleepRoutineMet({ bedtime, wake_time: wake }) {
-  const b = new Date(bedtime), w = new Date(wake)
-  if (Number.isNaN(b.getTime()) || Number.isNaN(w.getTime())) return false
-  const bedMin = b.getHours() * 60 + b.getMinutes()
-  const sleptBefore1 = bedMin >= 18 * 60 || bedMin < 60
-  const wokeBefore9 = w.getHours() * 60 + w.getMinutes() < 9 * 60
-  const minutes = (w - b) / 60000
-  return sleptBefore1 && wokeBefore9 && minutes >= 420 && minutes <= 540
-}
+const formatDuration = (minutes) => `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`
 
 /**
  * Sleep XP for one night, from the log. Priorities:
@@ -89,7 +68,7 @@ export function sleepRoutineMet({ bedtime, wake_time: wake }) {
  *  2. asleep before 00:00: +10 · then −10 for every hour started past midnight (00:xx −10, 01:xx −20, 02:xx −30 …, max −50)
  *  3. up before 09:00: +10 · then −10 for every hour started past 9 (09:xx −10, 10:xx −20, 11:xx −30 …, max −50)
  */
-export const SLEEP_XP = { duration: 20, durationMiss: -30, bed: 10, wake: 10, perHour: -10, hourCap: -50 }
+const SLEEP_XP = { duration: 20, durationMiss: -30, bed: 10, wake: 10, perHour: -10, hourCap: -50 }
 const lateXp = (minsLate, full) => (minsLate < 0 ? full : Math.max(SLEEP_XP.hourCap, SLEEP_XP.perHour * (Math.floor(minsLate / 60) + 1)))
 export function sleepXp({ bedtime, wake_time: wake }) {
   const b = new Date(bedtime), w = new Date(wake)
@@ -111,7 +90,7 @@ export function sleepXp({ bedtime, wake_time: wake }) {
  * Consecutive bad nights (any penalty part) ending the night before `date`. Unlogged nights are
  * skipped — they don't break the run — so not logging is no way out. A clean night ends it.
  */
-export function badNightRun(date, logs = []) {
+function badNightRun(date, logs = []) {
   let run = 0
   for (const l of [...logs].filter((x) => x.date < date && x.bedtime && x.wake_time).sort((a, b) => b.date.localeCompare(a.date))) {
     const sx = sleepXp(l)
@@ -123,7 +102,7 @@ export function badNightRun(date, logs = []) {
 }
 
 /** Sleep XP with the escalation: penalties double for every bad night in a row (×1, ×2, ×4, then capped at ×5). */
-export const SLEEP_PENALTY_CAP = 5
+const SLEEP_PENALTY_CAP = 5
 export function sleepXpEscalated(night, history = []) {
   const sx = sleepXp(night)
   if (!sx) return null

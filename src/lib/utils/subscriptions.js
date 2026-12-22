@@ -31,10 +31,10 @@ export function monthlyCost(sub) {
   return a
 }
 
-export const chargeMarker = (subId, date) => `[SUB:${subId}:${date}]`
+const chargeMarker = (subId, date) => `[SUB:${subId}:${date}]`
 
 /** Deterministic uuid for one charge so a second device's insert conflicts instead of duplicating. */
-export function chargeId(subId, date) {
+function chargeId(subId, date) {
   let h1 = 0x811c9dc5, h2 = 0x01000193
   const s = `${subId}:${date}`
   for (let i = 0; i < s.length; i++) {

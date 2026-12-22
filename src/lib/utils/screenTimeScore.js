@@ -3,7 +3,7 @@
 // limits (looser at weekends) and only the minutes over a limit are penalised.
 // No client imports here — shared by the screen-time page, dashboard and reports.
 
-export const LEISURE_LIMITS = {
+const LEISURE_LIMITS = {
   // minutes per day: [weekday, weekend]
   social: { label: 'Social media', limit: [60, 90] },
   video: { label: 'YouTube', limit: [60, 120] },
@@ -20,7 +20,7 @@ const isWeekend = (dateStr) => {
  * Minutes per bucket for a log. Category minutes win; older logs without categories
  * fall back to focus hours (productivity), doomscroll (social) and streaming (entertainment).
  */
-export function screenBreakdown(log) {
+function screenBreakdown(log) {
   const cats = log?.categories && typeof log.categories === 'object' ? log.categories : null
   const has = cats && Object.keys(cats).length > 0
   const n = (v) => Math.max(0, Number(v) || 0)

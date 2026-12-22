@@ -1,7 +1,7 @@
 // Brain dump inbox (#39): pure helpers. Works before the round-2 columns exist
 // by mapping the legacy status / topic fields and parsing #tags from the text.
 
-export const KINDS = ['inbox', 'note', 'idea', 'archived']
+const KINDS = ['inbox', 'note', 'idea', 'archived']
 export const STALE_DAYS = 14
 
 const TAG_RE = /(^|\s)#([\p{L}\p{N}_-]{1,32})/gu
@@ -17,11 +17,6 @@ export function parseCapture(raw) {
   return { text, tags }
 }
 
-export function tagsOf(item) {
-  if (Array.isArray(item?.tags) && item.tags.length) return item.tags
-  return parseCapture(item?.content).tags
-}
-
 /** Text without inline #tags (legacy rows keep them in the content). */
 export const textOf = (item) => (Array.isArray(item?.tags) && item.tags.length ? item.content : parseCapture(item?.content).text || item?.content || '')
 
@@ -35,20 +30,6 @@ export function kindOf(item) {
   return 'archived' // done / organized / converted / discarded
 }
 
-export const isTrashed = (item) => item?.status === 'discarded' || item?.converted_to === 'trash'
-
 export function ageDays(item, now = Date.now()) {
   return Math.max(0, Math.floor((now - new Date(item?.created_at || now).getTime()) / 86400000))
 }
-
-export const ageLabel = (item, now) => {
-  const d = ageDays(item, now)
-  if (d === 0) {
-    const h = Math.floor((now - new Date(item.created_at).getTime()) / 3600000)
-    return h < 1 ? 'now' : `${h}h`
-  }
-  return d < 7 ? `${d}d` : d < 60 ? `${Math.floor(d / 7)}w` : `${Math.floor(d / 30)}mo`
-}
-
-/** First line, trimmed — used as a task / mission title. */
-export const titleOf = (item) => textOf(item).split('\n')[0].slice(0, 140).trim()

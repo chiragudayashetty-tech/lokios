@@ -1,7 +1,7 @@
 // Profile (#43): XP per character stat → level on the same curve as the main level.
 import { calculateLevel } from '@/lib/utils/xp'
 
-export const STATS = [
+const STATS = [
   { id: 'founder', label: 'Founder' },
   { id: 'discipline', label: 'Discipline' },
   { id: 'communication', label: 'Communication' },

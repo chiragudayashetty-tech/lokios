@@ -15,7 +15,7 @@ export const DATA_TABLES = [
 // Never exported: secrets live on the profile; token hashes are useless elsewhere.
 const PROFILE_SECRET = /token|secret|google_/i
 const PAGE = 1000
-export const EXPORT_FORMAT = 'chiragos-export'
+const EXPORT_FORMAT = 'chiragos-export'
 
 async function fetchAll(sb, table, userId) {
   const rows = []

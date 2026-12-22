@@ -14,11 +14,11 @@ const notifyXpChanged = (detail) => {
 }
 
 // ── Phase 2 Caps & Rules ──────────────────────────────────────────────────────
-export const BASE_HABIT_SLOTS = 5
-export const MAX_HABIT_SLOTS = 10
+const BASE_HABIT_SLOTS = 5
+const MAX_HABIT_SLOTS = 10
 export const CONSISTENT_DAY_THRESHOLD = 0.8
 export const DAYS_PER_HABIT_UNLOCK = 10
-export const DAYS_PER_SHIELD = 7
+const DAYS_PER_SHIELD = 7
 
 export const MAX_DAILY_TASKS = 3
 export const PRIORITY_1_OVERRIDE_PENALTY = 50
@@ -47,7 +47,7 @@ const writeJson = (key, value) => {
 // ── 1. Habit Progressive Unlock (5 → 10 slots) & Streak Freeze Shields ───────
 const habitProgKey = (uid) => `lokios_habit_prog_${uid || 'anon'}`
 
-export function getHabitProgStore(userId) {
+function getHabitProgStore(userId) {
   const base = readJson(habitProgKey(userId), {})
   return {
     unlockedSlots: Number(base.unlockedSlots) || BASE_HABIT_SLOTS,
@@ -58,7 +58,7 @@ export function getHabitProgStore(userId) {
   }
 }
 
-export function saveHabitProgStore(userId, next) {
+function saveHabitProgStore(userId, next) {
   writeJson(habitProgKey(userId), next)
   if (userId) pushFocusState(userId, { habit_prog: next })
   if (typeof window !== 'undefined') {
@@ -280,7 +280,7 @@ export function deleteSubtask(userId, taskId, subtaskId) {
   })
 }
 
-export function dueDateOf(t) {
+function dueDateOf(t) {
   if (!t?.due_date) return null
   const raw = String(t.due_date)
   if (raw.includes('T')) return getAppDateStr(new Date(raw))
@@ -403,7 +403,7 @@ export function getTopicNotes(userId) {
   return readJson(notesKey(userId), [])
 }
 
-export function saveTopicNotes(userId, list) {
+function saveTopicNotes(userId, list) {
   writeJson(notesKey(userId), list)
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('lokios:focus-rules-changed'))

@@ -5,7 +5,7 @@ import { Globe, ExternalLink, FileText, Copy, Check } from 'lucide-react'
 import SchemaHint from '@/components/ui/SchemaHint'
 import { createClient } from '@/lib/supabase/client'
 
-export const slugify = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
+const slugify = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
 
 /** Public profile toggle + link (#43). Used on Profile and Settings → Privacy. */
 export default function PublicShareCard({ profile, userId, fallbackName, onSaved }) {

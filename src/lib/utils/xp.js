@@ -48,7 +48,7 @@ export function getRankForXp(totalXp) {
 /**
  * Get the rank config object directly for a given level.
  */
-export function getRankForLevel(level) {
+function getRankForLevel(level) {
   if (level <= 0) return { code: 'Fallen', ...RANK_CONFIG.Fallen }
   if (level <= 10) return { code: 'I', ...RANK_CONFIG.I }
   if (level <= 17) return { code: 'II', ...RANK_CONFIG.II }

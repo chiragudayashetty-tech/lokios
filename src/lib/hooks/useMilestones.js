@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useOSSlice } from '@/lib/context/OSContext'
 import { subscribeMilestones, milestoneSnapshot, ensureMilestones } from '@/lib/stores/milestoneStore'
 
-export { addMilestone, updateMilestone, deleteMilestone, reorderMilestones, setMilestoneDone, getMilestones } from '@/lib/stores/milestoneStore'
+export { addMilestone, updateMilestone, deleteMilestone, reorderMilestones, setMilestoneDone,  } from '@/lib/stores/milestoneStore'
 
 /** { list, loaded, missing } for the signed-in user; loads once and stays shared. */
 export function useMilestones() {

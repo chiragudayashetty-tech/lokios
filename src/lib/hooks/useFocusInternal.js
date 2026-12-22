@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import { getLocalDateStr } from '@/lib/utils/dates'
 import { robustAwardXP } from '@/lib/utils/xpFallback'
 
-export const PRESETS = [
+const PRESETS = [
   { label: '15 MIN', mins: 15 },
   { label: '25 MIN', mins: 25 },
   { label: '45 MIN', mins: 45 },
@@ -13,7 +13,7 @@ export const PRESETS = [
   { label: 'CUSTOM', mins: null },
 ]
 
-export const CATEGORIES = [
+const CATEGORIES = [
   { id: 'beyond_tatva', label: 'Beyond Tatva', color: '#d4a843', stat: 'founder' },
   { id: 'learning', label: 'Learning', color: '#3498db', stat: 'learning' },
   { id: 'fitness', label: 'Fitness', color: '#2ecc71', stat: 'strength' },

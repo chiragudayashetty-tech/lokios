@@ -28,7 +28,7 @@ const backdate = (dateStr) => (dateStr === getLocalDateStr() ? null : `${dateStr
 // ── Mystery chest (Perfect Days) ─────────────────────────────────────────────
 
 /** Deterministic per date: a re-tick never re-rolls. */
-export function chestRoll(dateStr) {
+function chestRoll(dateStr) {
   const hit = seededRoll(`chest_${dateStr}`) < CHEST_CHANCE
   const mult = Math.round((CHEST_MIN_MULT + seededRoll(`chest_mult_${dateStr}`) * (CHEST_MAX_MULT - CHEST_MIN_MULT)) * 10) / 10
   return { hit, mult, xp: Math.round(CHEST_BASE_XP * mult) }
@@ -53,7 +53,7 @@ export async function applyChestReward(userId, dateStr, isPerfect) {
 }
 
 // ── Per-completion rewards: first win (before 10:00), mastery tier-up ────────
-export const FIRST_WIN_BEFORE_HOUR = 10
+const FIRST_WIN_BEFORE_HOUR = 10
 
 function baseXpOf(habit) {
   return habit?.xp_per_completion ? Math.max(5, parseInt(habit.xp_per_completion, 10)) : 25
@@ -199,14 +199,8 @@ export function findBet(xpRows, weekStart) {
   return { weekStart, target: Number(target), stake: Number(amount), paid }
 }
 
-export async function placeBet(userId, weekStart, stake, target) {
-  await robustAwardXP(userId, -Math.abs(stake), 'bet_stake', `bet_${weekStart}`,
-    `🎲 Bet placed: ${target} streak days this week · stake ${stake} XP [bet:${weekStart}:${target}:${stake}]`, 'discipline')
-  emitGame('toast', { icon: 'dice', title: 'Bet placed', sub: `${target} streak days this week · win ${stake * 2} XP`, tone: 'accent' })
-}
-
 /** Days this week at >= 90% (from the streak model). */
-export function weekStreakDays(model, weekStart) {
+function weekStreakDays(model, weekStart) {
   return Array.from({ length: 7 }, (_, i) => shift(weekStart, i)).filter(d => model.dayStats(d).qualifies).length
 }
 
@@ -446,15 +440,4 @@ export function computeInsights({ model, habits, screenLogs = [], moods = [], sl
   const keystones = sorted.filter(x => x.label.startsWith('keystone_')).slice(0, 2)
   const others = sorted.filter(x => !x.label.startsWith('keystone_'))
   return [...keystones, ...others].sort((x, y) => Math.abs(y.diff) - Math.abs(x.diff)).slice(0, 6)
-}
-
-// ── Sunday scorecard (#15) ───────────────────────────────────────────────────
-
-export function gradeWeek(recap) {
-  const c = recap.avgCompletion, s = recap.streakDays
-  if (c >= 95 && s >= 6) return { grade: 'S', color: '#FFD166', line: 'Legendary week. This is the standard now.' }
-  if (c >= 85 && s >= 4) return { grade: 'A', color: 'var(--success)', line: 'Strong week — a couple of tweaks from an S.' }
-  if (c >= 70) return { grade: 'B', color: 'var(--info)', line: 'Solid base. Tighten the weak spots.' }
-  if (c >= 50) return { grade: 'C', color: 'var(--warning)', line: 'Half-built. Pick one habit and protect it.' }
-  return { grade: 'D', color: 'var(--danger)', line: 'Reset week. Small wins first — start tomorrow morning.' }
 }
