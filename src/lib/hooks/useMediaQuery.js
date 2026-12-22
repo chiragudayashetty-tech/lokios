@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react'
  * True while the media query matches. Server render / hydration use false;
  * components mounted later read the real value on their first render.
  */
-export function useMediaQuery(query) {
+function useMediaQuery(query) {
   return useSyncExternalStore(
     (onChange) => {
       const mq = window.matchMedia(query)

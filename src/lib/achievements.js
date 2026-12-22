@@ -9,11 +9,6 @@ export const RARITY = {
   legendary: { label: 'Legendary', xp: 100, color: '#ffd166' },
 }
 
-export const CATEGORIES = [
-  'Streaks', 'Habits', 'Tasks', 'Missions', 'XP & levels', 'Bosses & bets',
-  'Budget', 'Journal', 'Screen time', 'Sleep', 'Season',
-]
-
 const count = (n, target) => ({ earned: n >= target, progress: Math.min(n, target), target })
 const flag = (ok) => ({ earned: !!ok, progress: ok ? 1 : 0, target: 1 })
 

@@ -4,7 +4,7 @@ import { getSettings, onSettingsChange } from '@/lib/settings'
 // Rules apply going forward only; existing ledger rows are never rewritten.
 
 /** Penalty multipliers by consecutive misses: 1st ×1, 2nd ×1.5, 3rd+ capped at ×2. */
-export let PENALTY_CAP = 2
+let PENALTY_CAP = 2
 
 export function escalatingPenalty(baseXP, priorMisses = 0) {
   const missStreak = Math.max(1, priorMisses + 1)
@@ -19,7 +19,7 @@ export function penaltyLabel(title, { missStreak, multiplier, penaltyMagnitude }
 }
 
 /** Auto-fail only looks this many days back, so returning after a break can't wipe weeks of XP. */
-export let AUTOFAIL_BACKFILL_DAYS = 7
+let AUTOFAIL_BACKFILL_DAYS = 7
 
 /** A day counts towards the streak when at least this share of scheduled habits is done. */
 export let STREAK_DAY_THRESHOLD = 0.9
@@ -43,11 +43,6 @@ export const STREAK_MILESTONES = [
   { days: 200, xp: 2000, label: '👑 200-day streak' },
   { days: 365, xp: 3650, label: '👑 365-day streak — a full year' },
 ]
-
-/** Next milestone above the current streak (for "3 days → +75" hints). */
-export function nextStreakMilestone(streak) {
-  return STREAK_MILESTONES.find(m => m.days > streak) || null
-}
 
 /** Habits scheduled on a given local date (respecting frequency and creation date). */
 export function habitsScheduledOn(habits, dateStr) {
@@ -76,9 +71,6 @@ export const CHEST_BASE_XP = 50
 export const CHEST_MIN_MULT = 1.5
 export const CHEST_MAX_MULT = 3
 
-/** First habit completed today pays double; any completion has a 1-in-20 critical hit (×2). */
-export const CRIT_CHANCE = 0.05
-
 /** Weekly boss: weakest habit of the last 14 days; hit it 6 of 7 days. */
 export const BOSS_XP = 200
 export const BOSS_HITS = 6
@@ -90,12 +82,6 @@ export const MASTERY_TIERS = [
   { id: 'gold', label: 'Gold', at: 100, xp: 200, color: '#FFD166' },
   { id: 'diamond', label: 'Diamond', at: 200, xp: 400, color: '#8FD3FF' },
 ]
-export function masteryTier(completions = 0) {
-  return [...MASTERY_TIERS].reverse().find(t => completions >= t.at) || null
-}
-export function nextMasteryTier(completions = 0) {
-  return MASTERY_TIERS.find(t => completions < t.at) || null
-}
 
 /** Winter Arc season pass: tiers by XP gained since the season started. */
 export const SEASON = {
@@ -116,10 +102,6 @@ export const SEASON = {
   ],
 }
 
-/** Self-staked weekly bets on streak days (90%+ days) this week. */
-export const BET_STAKES = [100, 250, 500]
-export const BET_TARGETS = [4, 5, 6, 7]
-
 /** Weekly debrief reward. */
 export const DEBRIEF_XP = 50
 
@@ -136,7 +118,7 @@ export function seededRoll(key) {
 // ── Settings page overrides ──────────────────────────────────────────────────
 // The values above are live ES bindings: reassigning them here updates every
 // importer, so saving Settings takes effect immediately without a reload.
-export function applySettings(st = getSettings()) {
+function applySettings(st = getSettings()) {
   STREAK_DAY_THRESHOLD = Math.min(1, Math.max(0.5, Number(st.streakThreshold) || 0.9))
   PENALTY_CAP = Math.min(5, Math.max(1, Number(st.penaltyCap) || 2))
   AUTOFAIL_BACKFILL_DAYS = Math.min(30, Math.max(0, Math.round(Number(st.autofailDays) ?? 7)))
@@ -154,8 +136,6 @@ if (typeof window !== 'undefined') {
  * single day — no daily charts, momentum, ghost battle or "today" numbers. They are listed
  * month by month in the Bonus XP ledger instead.
  */
-export const BONUS_XP_RX = /^(achievement|season_|streak_milestone|mastery|weekly_boss|bet_|savings_jar|lights_out|fuel_|estimate_duel|ship_)/
+const BONUS_XP_RX = /^(achievement|season_|streak_milestone|mastery|weekly_boss|bet_|savings_jar|lights_out|fuel_|estimate_duel|ship_)/
 export const isBonusXP = (row) => BONUS_XP_RX.test(row?.source_type || '')
 export const dailyXP = (rows) => (rows || []).filter((r) => !isBonusXP(r))
-export const BONUS_XP_LABELS = { achievement: 'Achievement', season: 'Season pass', streak_milestone: 'Streak milestone', mastery: 'Habit mastery', weekly_boss: 'Weekly boss', bet: 'Weekly bet', savings_jar: 'Savings goal', lights_out: 'Lights-out bet', fuel_overdraft: 'Fuel overdraft', estimate_duel: 'Estimate duel', ship_day: 'Ship-day pledge', ship_push: 'Ship date pushed' }
-export const bonusKind = (t = '') => (t.startsWith('season_') ? 'season' : t.startsWith('bet_') ? 'bet' : t)

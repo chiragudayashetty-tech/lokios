@@ -6,7 +6,7 @@ import { createClient } from '@/lib/supabase/client'
 import { XP_REWARDS } from '@/lib/constants'
 import { robustAwardXP, robustRemoveXP } from '@/lib/utils/xpFallback'
 import { getLocalDateStr } from '@/lib/utils/dates'
-import { isMissingSchema } from '@/lib/utils/schema'
+
 
 // Map goal/mission category IDs to canonical stat_category keys for XP radar and charts
 const GOAL_CATEGORY_TO_STAT = {

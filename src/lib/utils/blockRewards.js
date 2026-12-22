@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import { robustAwardXP, robustRemoveXP } from '@/lib/utils/xpFallback'
 import { emitGame } from '@/lib/utils/gamification'
 
-export const BLOCK_XP = 5
+const BLOCK_XP = 5
 
 export async function settleTaskBlocks(userId, task) {
   if (!userId || !task?.id) return

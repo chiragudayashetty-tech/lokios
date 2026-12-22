@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
-import { Target, Plus, Lock, Check, Flag, ChevronDown, ChevronRight, Tag, CheckSquare } from 'lucide-react'
+import { Plus, Lock, Check, Flag, ChevronDown, ChevronRight, Tag, CheckSquare } from 'lucide-react'
 import AppShell from '@/components/layout/AppShell'
 import WinterLoader from '@/components/ui/WinterLoader'
 import MissionCard from '@/components/goals/MissionCard'

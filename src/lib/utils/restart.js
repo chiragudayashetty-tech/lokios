@@ -3,17 +3,17 @@
 // days count as rest days (no penalties, no auto-fails, streak paused).
 import { getLocalDateStr } from '@/lib/utils/dates'
 
-export const LOCK_FROM = '2026-10-30'
+const LOCK_FROM = '2026-10-30'
 export const RESTART_DATE = '2026-11-01'
-export const OPEN_DURING_LOCK = ['/tasks', '/goals', '/budget', '/settings', '/profile']
+const OPEN_DURING_LOCK = ['/tasks', '/goals', '/budget', '/settings', '/profile']
 
 // Full hiatus: the whole app is closed (nothing open, no XP moves) from HIATUS_FROM
 // up to, not including, HIATUS_UNTIL.
-export const HIATUS_FROM = '2026-12-01'
+const HIATUS_FROM = '2026-12-01'
 export const HIATUS_UNTIL = '2026-12-18'
 
 const inRange = (date, from, until) => !!date && date >= from && date < until
-export const OPEN_DURING_HIATUS = ['/budget', '/business']
+const OPEN_DURING_HIATUS = ['/budget', '/business']
 export const isHiatusOpenPath = (pathname) => OPEN_DURING_HIATUS.some((p) => pathname === p || pathname.startsWith(`${p}/`))
 export const isHiatusDay = (date = getLocalDateStr()) => inRange(date, HIATUS_FROM, HIATUS_UNTIL)
 const isRestartLockDay = (date) => inRange(date, LOCK_FROM, RESTART_DATE)

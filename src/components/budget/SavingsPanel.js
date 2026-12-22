@@ -12,11 +12,11 @@ import { robustAwardXP } from '@/lib/utils/xpFallback'
 import { emitGame } from '@/lib/utils/gamification'
 import { celebrateBig } from '@/lib/utils/celebrate'
 
-export const JAR_DONE_XP = 50
+const JAR_DONE_XP = 50
 const EMOJIS = ['🏍️', '💻', '✈️', '🏠', '📷', '🎓', '🛟', '💍', '🎸', '🚀']
 
 /** Animated liquid jar (pct 0–1). */
-export function Jar({ pct, size = 86, done }) {
+function Jar({ pct, size = 86, done }) {
   const fill = Math.max(0, Math.min(1, pct))
   const y = 100 - fill * 86 - 8
   return (

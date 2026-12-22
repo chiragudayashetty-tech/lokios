@@ -40,7 +40,7 @@ const listeners = new Set()
  * Nested objects (theme) are merged key by key; free-form maps (habitReminders,
  * screenCaps) only need to be plain objects.
  */
-export function normalizeSettings(raw) {
+function normalizeSettings(raw) {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
   const out = { ...DEFAULT_SETTINGS }
   const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v)

@@ -105,8 +105,7 @@ export const BUDGET_CATEGORIES = [
   }
 ]
 
-export const DEFAULT_DAILY_BUDGET = 1000
-export const DEFAULT_MONTHLY_BILLS_BUDGET = 10000
+const DEFAULT_DAILY_BUDGET = 1000
 
 export function getCategoryById(id) {
   if (id === 'utilities') {
@@ -139,7 +138,7 @@ export function isExcludedFromDaily(log) {
   return false
 }
 
-export function getLocalBudgetLogs(userId) {
+function getLocalBudgetLogs(userId) {
   if (typeof window === 'undefined' || !userId) return []
   try {
     const raw = localStorage.getItem(`lokios_budget_logs_${userId}`)
@@ -149,7 +148,7 @@ export function getLocalBudgetLogs(userId) {
   }
 }
 
-export function saveLocalBudgetLogs(userId, logs) {
+function saveLocalBudgetLogs(userId, logs) {
   if (typeof window === 'undefined' || !userId) return
   try {
     localStorage.setItem(`lokios_budget_logs_${userId}`, JSON.stringify(logs))
@@ -171,24 +170,6 @@ export function saveLocalDailyBudget(userId, amount) {
   if (typeof window === 'undefined' || !userId) return
   try {
     localStorage.setItem(`lokios_daily_budget_limit_${userId}`, String(amount))
-  } catch (e) {}
-}
-
-export function getLocalMonthlyBillsBudget(userId) {
-  if (typeof window === 'undefined' || !userId) return DEFAULT_MONTHLY_BILLS_BUDGET
-  try {
-    const val = localStorage.getItem(`lokios_monthly_bills_budget_${userId}`)
-    const parsed = parseFloat(val)
-    return !isNaN(parsed) && parsed > 0 ? parsed : DEFAULT_MONTHLY_BILLS_BUDGET
-  } catch (e) {
-    return DEFAULT_MONTHLY_BILLS_BUDGET
-  }
-}
-
-export function saveLocalMonthlyBillsBudget(userId, amount) {
-  if (typeof window === 'undefined' || !userId) return
-  try {
-    localStorage.setItem(`lokios_monthly_bills_budget_${userId}`, String(amount))
   } catch (e) {}
 }
 

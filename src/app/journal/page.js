@@ -2,7 +2,7 @@
 import { dailyXP } from '@/lib/utils/xpRules'
 
 import { useState, useEffect } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import AppShell from '@/components/layout/AppShell'
 import HudPanel from '@/components/ui/HudPanel'
 import { useOS } from '@/lib/context/OSContext'
@@ -12,11 +12,7 @@ import { getLocalDateStr, formatDate, getStartOfWeek, getEndOfWeek, getDebriefSo
 import { evaluateProtocolAutoFail } from '@/lib/utils/protocolAutoFail'
 import StaleReview from '@/components/braindump/StaleReview'
 import { awardDebrief } from '@/lib/utils/gamification'
-import {
-  BookOpen, Smile, Frown, Meh, Save, Zap, Flame, ShieldAlert,
-  CalendarDays, Trophy, CheckSquare, Target, ArrowRight, AlertTriangle,
-  Pencil, ChevronLeft, ChevronRight, RotateCcw, X
-} from 'lucide-react'
+import { BookOpen, Save, Zap, Flame, CalendarDays, Trophy, CheckSquare, Target, Pencil, ChevronLeft, ChevronRight } from 'lucide-react'
 
 const MOODS = [
   { id: 'excellent', emoji: '🔥', color: 'var(--amber)' },

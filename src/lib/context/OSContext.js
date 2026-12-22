@@ -1,9 +1,9 @@
 'use client'
 
-import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react'
+import React, { createContext, useContext, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { createClient } from '@/lib/supabase/client'
-import { getLocalDateStr } from '@/lib/utils/dates'
+
 import { useHabitsInternal } from '@/lib/hooks/useHabitsInternal'
 import { useTasksInternal } from '@/lib/hooks/useTasksInternal'
 import { useGoalsInternal } from '@/lib/hooks/useGoalsInternal'

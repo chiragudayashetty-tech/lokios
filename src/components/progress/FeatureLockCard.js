@@ -11,7 +11,7 @@ import { pullFocusState, pushFocusState } from '@/lib/utils/focusSync'
  * Adding a BRAND-NEW feature to LokiOS unlocks only at these levels,
  * with increasing gaps so you stay locked in for months at a time.
  */
-export const FEATURE_MILESTONES = [
+const FEATURE_MILESTONES = [
   { slot: 1, level: 15, label: 'Feature #1' },
   { slot: 2, level: 23, label: 'Feature #2' },
   { slot: 3, level: 32, label: 'Feature #3' },

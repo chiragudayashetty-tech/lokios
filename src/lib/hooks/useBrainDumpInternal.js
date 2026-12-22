@@ -2,30 +2,14 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { XP_REWARDS } from '@/lib/constants'
-import { robustAwardXP, robustRemoveXP } from '@/lib/utils/xpFallback'
+
+
 import { isMissingSchema } from '@/lib/utils/schema'
 import { parseCapture, kindOf } from '@/lib/utils/brainDump'
-
-// 10-color palette for topics (kept for older screens / exports)
-export const TOPIC_COLORS = [
-  { name: 'Cyan', value: '#22d3ee' }, { name: 'Amber', value: '#f59e0b' }, { name: 'Purple', value: '#a855f7' },
-  { name: 'Green', value: '#22c55e' }, { name: 'Red', value: '#ef4444' }, { name: 'Sky', value: '#38bdf8' },
-  { name: 'Pink', value: '#ec4899' }, { name: 'Yellow', value: '#eab308' }, { name: 'Slate', value: '#94a3b8' },
-  { name: 'Bronze', value: '#cd7f32' },
-]
-export const DEFAULT_TOPICS = [
+const DEFAULT_TOPICS = [
   { name: 'General', color: '#94a3b8' }, { name: 'Startup Ideas', color: '#22d3ee' }, { name: 'Business', color: '#f59e0b' },
   { name: 'Health', color: '#22c55e' }, { name: 'Learning', color: '#38bdf8' },
 ]
-export function getTopicColor(name) {
-  if (!name) return '#94a3b8'
-  const match = DEFAULT_TOPICS.find(t => t.name.toLowerCase() === name.toLowerCase())
-  if (match) return match.color
-  let hash = 0
-  for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash)
-  return TOPIC_COLORS[Math.abs(hash) % TOPIC_COLORS.length].value
-}
 
 /** Status values the legacy schema accepts for each kind (round-2 kind column absent). */
 const LEGACY_STATUS = { inbox: 'inbox', note: 'done', idea: 'done', archived: 'done' }

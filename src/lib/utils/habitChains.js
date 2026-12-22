@@ -7,16 +7,16 @@ import { getLocalDateStr } from '@/lib/utils/dates'
 import { robustAwardXP, robustRemoveXP } from '@/lib/utils/xpFallback'
 import { emitGame } from '@/lib/utils/gamification'
 
-export const CHAIN_LINK_XP = 5
-export const CHAIN_FULL_XP = 25
-export const CHAIN_MIN_GAP_MS = 2 * 60 * 1000
-export const CHAIN_MAX_GAP_MS = 2 * 60 * 60 * 1000
-export const CHAIN_MIN_LENGTH = 3
+const CHAIN_LINK_XP = 5
+const CHAIN_FULL_XP = 25
+const CHAIN_MIN_GAP_MS = 2 * 60 * 1000
+const CHAIN_MAX_GAP_MS = 2 * 60 * 60 * 1000
+const CHAIN_MIN_LENGTH = 3
 
 const byId = (habits) => new Map((habits || []).map((h) => [h.id, h]))
 
 /** The habit's predecessors, nearest first (stops on a broken / cyclic link). */
-export function chainAncestors(habits, habitId) {
+function chainAncestors(habits, habitId) {
   const map = byId(habits)
   const out = []
   const seen = new Set([habitId])
@@ -26,50 +26,6 @@ export function chainAncestors(habits, habitId) {
     seen.add(cur)
     cur = map.get(cur).after_habit_id
   }
-  return out
-}
-
-/** Can `candidateId` be picked as the predecessor of `habitId` without creating a cycle? */
-export function canFollow(habits, habitId, candidateId) {
-  if (!candidateId) return true
-  if (candidateId === habitId) return false
-  return !chainAncestors(habits, candidateId).includes(habitId)
-}
-
-/** Root of the habit's chain (itself when it has no predecessor). */
-export function chainRoot(habits, habitId) {
-  const anc = chainAncestors(habits, habitId)
-  return anc.length ? anc[anc.length - 1] : habitId
-}
-
-/**
- * Display order that keeps chains together: each successor right after its
- * predecessor. Returns [{ habit, linked }] — linked = drawn with a connector.
- */
-export function orderWithChains(list, allHabits = list) {
-  const inList = new Set(list.map((h) => h.id))
-  const children = new Map()
-  for (const h of list) {
-    const p = h.after_habit_id
-    if (p && inList.has(p) && canFollow(allHabits, h.id, p)) {
-      if (!children.has(p)) children.set(p, [])
-      children.get(p).push(h)
-    }
-  }
-  const out = []
-  const placed = new Set()
-  const visit = (h, linked) => {
-    if (placed.has(h.id)) return
-    placed.add(h.id)
-    out.push({ habit: h, linked })
-    for (const c of children.get(h.id) || []) visit(c, true)
-  }
-  for (const h of list) {
-    const p = h.after_habit_id
-    const hasParentHere = p && inList.has(p) && canFollow(allHabits, h.id, p)
-    if (!hasParentHere) visit(h, false)
-  }
-  for (const h of list) visit(h, false) // anything left (defensive)
   return out
 }
 
@@ -83,7 +39,7 @@ const doneAt = (log) => {
  * Chain status for one date: which links were done in order, each habit's run
  * length ("Chain ×N") and which roots completed a chain of CHAIN_MIN_LENGTH+.
  */
-export function chainState(habits, logs, dateStr) {
+function chainState(habits, logs, dateStr) {
   const map = byId(habits)
   const times = new Map()
   for (const l of logs || []) if (l.date === dateStr) { const t = doneAt(l); if (t !== null) times.set(l.habit_id, t) }

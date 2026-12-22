@@ -17,7 +17,6 @@ export const BIZ_CATEGORIES = [
 ]
 export const PAYMENT_MODES = ['upi', 'card', 'cash', 'bank']
 export const bizCategory = (id) => BIZ_CATEGORIES.find((c) => c.id === id) || BIZ_CATEGORIES[BIZ_CATEGORIES.length - 1]
-export const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
 
 export async function fetchBusinessExpenses(userId, sinceDate = null) {
   let q = createClient().from('business_expenses').select('*').eq('user_id', userId)
@@ -55,11 +54,4 @@ export function monthSummary(rows, month) {
 }
 
 export const monthKey = (d = new Date()) => getLocalDateStr(d).slice(0, 7)
-export const shiftMonth = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 15); return monthKey(d) }
 export const monthLabel = (ym) => new Date(`${ym}-15T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
-
-export function toCsv(rows) {
-  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`
-  const head = ['Date', 'Amount', 'Category', 'Vendor', 'Description', 'Payment', 'Receipt']
-  return [head.join(','), ...rows.map((r) => [r.date, r.amount, bizCategory(r.category).label, r.vendor, r.description, r.payment_mode, r.receipt_url].map(esc).join(','))].join('\n')
-}

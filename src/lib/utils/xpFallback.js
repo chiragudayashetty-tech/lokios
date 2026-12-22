@@ -1,12 +1,12 @@
 import { createClient } from '@/lib/supabase/client'
 import { isHiatusDay } from '@/lib/utils/restart'
-import { getLocalDateStr, getStartOfWeek } from '@/lib/utils/dates'
-import { calculateLevel, getRankForXp } from '@/lib/utils/xp'
+import { getLocalDateStr } from '@/lib/utils/dates'
+
 
 /**
  * Strips trailing XP notation like `(-38 XP, -1.5x)`, `(+25 XP)`, `(-10 XP)`
  */
-export function cleanDescription(desc) {
+function cleanDescription(desc) {
   if (!desc || typeof desc !== 'string') return ''
   return desc.replace(/\s*\([-+]?\d+\s*xp[^)]*\)\s*$/i, '').trim()
 }
@@ -19,7 +19,7 @@ export function cleanDescription(desc) {
  * "🚨 ESCALATING PENALTY (2 Days Missed): 10k steps (-38 XP, -1.5x)"
  * "Missed routine: 10k steps"
  */
-export function extractRoutineName(desc) {
+function extractRoutineName(desc) {
   if (!desc || typeof desc !== 'string') return null
   const cleaned = cleanDescription(desc)
   const m = cleaned.match(/^(?:🚨\s*)?(?:escalating penalty.*?|completed routine|failed routine|missed routine|completed habit|failed habit|routine|habit):\s*(.+)$/i)
@@ -35,7 +35,7 @@ export function extractRoutineName(desc) {
  * "Completed Priority Goal: Restore meditation, speaking..."
  * "Failed Priority Goal: Restore meditation, speaking... (-38 XP, -1.5x)"
  */
-export function extractPriorityGoalName(desc) {
+function extractPriorityGoalName(desc) {
   if (!desc || typeof desc !== 'string') return null
   const cleaned = cleanDescription(desc)
   const m = cleaned.match(/^(?:completed priority goal|failed priority goal|priority goal completed|priority goal failed|priority goal #\d+|priority goal):\s*(.+)$/i)
@@ -52,7 +52,7 @@ export function extractPriorityGoalName(desc) {
  * "Failed task: Finish shoot + start editing (-15 XP, -1.5x)"
  * "Procrastination: Pushed Finish shoot + start editing to tomorrow (-10 XP)"
  */
-export function extractTaskName(desc) {
+function extractTaskName(desc) {
   if (!desc || typeof desc !== 'string') return null
   const cleaned = cleanDescription(desc)
   const m = cleaned.match(/^(?:🚨\s*)?(?:escalating penalty.*?|completed task|failed task|procrastination:\s*pushed|task):\s*(.+)$/i)
@@ -65,9 +65,7 @@ export function extractTaskName(desc) {
 }
 
 /** Marker appended to descriptions when source_id can't be stored (uuid column). */
-export const sidMarker = (sourceId) => ` [#${sourceId}]`
-/** Strip the marker for display. */
-export const stripSidMarker = (desc = '') => String(desc || '').replace(/s[#[^]]+]$/, '')
+const sidMarker = (sourceId) => ` [#${sourceId}]`
 
 async function findBySourceId(supabase, userId, sourceId) {
   const rows = []
@@ -482,314 +480,4 @@ export async function fetchAllXpHistory(supabase, userId, select = '*', orderAsc
   }
 
   return allRows
-}
-
-/**
- * Multi-pass semantic deduplication engine for xp_history.
- * 
- * Accurately detects and removes:
- * 1. Routine conflicts (e.g. "Completed routine: 10k steps" vs "Failed routine: 10k steps (-38 XP)")
- *    -> If completed, retains the completion and permanently purges the failed penalty.
- * 2. Priority Goal conflicts (e.g. "Completed Priority Goal: ..." vs "Failed Priority Goal: ...")
- *    -> Retains completion and purges obsolete failure penalties.
- * 3. Task duplicates and obsolete penalties (by UUID or task title on same date).
- * 4. Screen time duplicates on the same date (keeps latest, purges older).
- * 5. Completed vs missed penalties for Journal, Speaking, and Weekly Debrief.
- * 6. Identical description and amount duplicates logged within the same date.
- * 
- * Finally, recalculates profiles.total_xp, current_level, and current_rank strictly from all unique surviving records.
- */
-export async function cleanupAllDuplicateXP(userId) {
-  const supabase = createClient()
-  if (!userId) return { cleanedCount: 0, totalXp: 0, level: 1 }
-
-  try {
-    // 1. Fetch ALL records across all pages (sorted newest-first)
-    const allHistory = await fetchAllXpHistory(supabase, userId, '*', false)
-
-    if (!allHistory || allHistory.length === 0) {
-      return { cleanedCount: 0, totalXp: 0, level: 1 }
-    }
-
-    const toDeleteIds = new Set()
-
-    // Pass 1: Semantic Entity Grouping
-    const habitMap = new Map()
-    const priorityGoalMap = new Map()
-    const taskUuidMap = new Map()
-    const taskTitleMap = new Map()
-    const screenTimeMap = new Map()
-    const journalMap = new Map()
-    const speakingMap = new Map()
-    const debriefMap = new Map()
-    const sourceIdMap = new Map()
-
-    for (const entry of allHistory) {
-      const srcType = (entry.source_type || '').toLowerCase().trim()
-      const srcId = (entry.source_id || '').trim()
-      const desc = (entry.description || '').trim()
-      const createdAt = entry.created_at ? new Date(entry.created_at) : new Date()
-      const localDateStr = getLocalDateStr(createdAt)
-
-      if (srcId) {
-        if (!sourceIdMap.has(srcId)) sourceIdMap.set(srcId, [])
-        sourceIdMap.get(srcId).push(entry)
-      }
-
-      // Check Habit Routine
-      const routineName = extractRoutineName(desc)
-      const isHabit = srcType.startsWith('habit') || !!routineName || srcId.startsWith('habit_')
-      if (isHabit) {
-        let habitDate = localDateStr
-        const dateMatch = srcId.match(/(\d{4}-\d{2}-\d{2})/) || desc.match(/(\d{4}-\d{2}-\d{2})/)
-        if (dateMatch) habitDate = dateMatch[1]
-
-        const cleanName = routineName || srcId.replace(/^habit_/, '').replace(/_\d{4}-\d{2}-\d{2}$/, '') || 'routine'
-        const habitKey = `${cleanName.toLowerCase()}|${habitDate}`
-        if (!habitMap.has(habitKey)) habitMap.set(habitKey, [])
-        habitMap.get(habitKey).push(entry)
-        continue
-      }
-
-      // Check Priority Goal
-      const priorityGoalName = extractPriorityGoalName(desc)
-      const isPriorityGoal = srcId.startsWith('debrief_p_') || !!priorityGoalName || (desc.toLowerCase().includes('priority goal') && !srcType.includes('screen_time'))
-      if (isPriorityGoal) {
-        const cleanGoal = priorityGoalName || srcId.replace(/^debrief_p_/, '').replace(/_/g, ' ') || 'priority_goal'
-        const goalKey = cleanGoal.toLowerCase()
-        if (!priorityGoalMap.has(goalKey)) priorityGoalMap.set(goalKey, [])
-        priorityGoalMap.get(goalKey).push(entry)
-        continue
-      }
-
-      // Check Regular Task
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(srcId) || srcId.startsWith('task_')
-      const taskName = extractTaskName(desc)
-      const isTask = srcType.startsWith('task') || isUuid || !!taskName
-      if (isTask) {
-        if (isUuid) {
-          const uuidKey = srcId.replace(/^task_/, '')
-          if (!taskUuidMap.has(uuidKey)) taskUuidMap.set(uuidKey, [])
-          taskUuidMap.get(uuidKey).push(entry)
-        } else if (taskName) {
-          const taskKey = `${taskName.toLowerCase()}|${localDateStr}`
-          if (!taskTitleMap.has(taskKey)) taskTitleMap.set(taskKey, [])
-          taskTitleMap.get(taskKey).push(entry)
-        }
-        continue
-      }
-
-      // Check Screen Time
-      const isScreenTime = srcType === 'screen_time' || srcId.startsWith('screen_time_') || (desc.toLowerCase().includes('total time:') && desc.toLowerCase().includes('doomscroll:'))
-      if (isScreenTime) {
-        let stDate = localDateStr
-        const dateMatch = srcId.match(/(\d{4}-\d{2}-\d{2})/)
-        if (dateMatch) stDate = dateMatch[1]
-        if (!screenTimeMap.has(stDate)) screenTimeMap.set(stDate, [])
-        screenTimeMap.get(stDate).push(entry)
-        continue
-      }
-
-      // Check Journal
-      const isJournal = srcType.includes('journal') || desc.toLowerCase().includes('daily journal') || desc.toLowerCase().includes('journal entry')
-      if (isJournal) {
-        let jDate = localDateStr
-        const dateMatch = srcId.match(/(\d{4}-\d{2}-\d{2})/) || desc.match(/(\d{4}-\d{2}-\d{2})/)
-        if (dateMatch) jDate = dateMatch[1]
-        if (!journalMap.has(jDate)) journalMap.set(jDate, [])
-        journalMap.get(jDate).push(entry)
-        continue
-      }
-
-      // Check Speaking
-      const isSpeaking = srcType.includes('speaking') || desc.toLowerCase().includes('speaking practice')
-      if (isSpeaking) {
-        let sDate = localDateStr
-        const dateMatch = srcId.match(/(\d{4}-\d{2}-\d{2})/) || desc.match(/(\d{4}-\d{2}-\d{2})/)
-        if (dateMatch) sDate = dateMatch[1]
-        if (!speakingMap.has(sDate)) speakingMap.set(sDate, [])
-        speakingMap.get(sDate).push(entry)
-        continue
-      }
-
-      // Check Debrief
-      const isDebrief = srcType.includes('debrief') || desc.toLowerCase().includes('weekly debrief')
-      if (isDebrief) {
-        const weekMonday = getLocalDateStr(getStartOfWeek(createdAt))
-        if (!debriefMap.has(weekMonday)) debriefMap.set(weekMonday, [])
-        debriefMap.get(weekMonday).push(entry)
-        continue
-      }
-    }
-
-    // Pass 2: Deduplication resolution per semantic domain
-    habitMap.forEach((entries) => {
-      if (entries.length <= 1) return
-      const completedEntries = entries.filter(e => 
-        (e.amount || 0) > 0 || 
-        e.source_type === 'habit_complete' || 
-        (e.description && e.description.toLowerCase().startsWith('completed'))
-      )
-      if (completedEntries.length > 0) {
-        const keepId = completedEntries[0].id
-        entries.forEach(e => {
-          if (e.id !== keepId) toDeleteIds.add(e.id)
-        })
-      } else {
-        const keepId = entries[0].id
-        entries.slice(1).forEach(e => toDeleteIds.add(e.id))
-      }
-    })
-
-    priorityGoalMap.forEach((entries) => {
-      if (entries.length <= 1) return
-      const completedEntries = entries.filter(e => 
-        (e.amount || 0) > 0 || 
-        e.source_type === 'task_complete' || 
-        (e.description && e.description.toLowerCase().startsWith('completed'))
-      )
-      if (completedEntries.length > 0) {
-        const keepId = completedEntries[0].id
-        entries.forEach(e => {
-          if (e.id !== keepId) toDeleteIds.add(e.id)
-        })
-      } else {
-        const keepId = entries[0].id
-        entries.slice(1).forEach(e => toDeleteIds.add(e.id))
-      }
-    })
-
-    const processTaskGroup = (entries) => {
-      if (entries.length <= 1) return
-      const completedEntries = entries.filter(e => 
-        (e.amount || 0) > 0 || 
-        e.source_type === 'task_complete' || 
-        (e.description && e.description.toLowerCase().startsWith('completed'))
-      )
-      if (completedEntries.length > 0) {
-        const keepId = completedEntries[0].id
-        entries.forEach(e => {
-          if (e.id !== keepId) toDeleteIds.add(e.id)
-        })
-      } else {
-        const keepId = entries[0].id
-        entries.slice(1).forEach(e => toDeleteIds.add(e.id))
-      }
-    }
-    taskUuidMap.forEach(processTaskGroup)
-    taskTitleMap.forEach(processTaskGroup)
-
-    screenTimeMap.forEach((entries) => {
-      if (entries.length <= 1) return
-      const keepId = entries[0].id
-      entries.slice(1).forEach(e => toDeleteIds.add(e.id))
-    })
-
-    journalMap.forEach((entries) => {
-      if (entries.length <= 1) return
-      const completed = entries.filter(e => (e.amount || 0) > 0 || e.source_type === 'journal_complete')
-      if (completed.length > 0) {
-        const keepId = completed[0].id
-        entries.forEach(e => { if (e.id !== keepId) toDeleteIds.add(e.id) })
-      } else {
-        const keepId = entries[0].id
-        entries.slice(1).forEach(e => toDeleteIds.add(e.id))
-      }
-    })
-
-    speakingMap.forEach((entries) => {
-      if (entries.length <= 1) return
-      const completed = entries.filter(e => (e.amount || 0) >= 0 || e.source_type === 'speaking_practice' || e.source_type === 'speaking_rest_day')
-      if (completed.length > 0) {
-        const keepId = completed[0].id
-        entries.forEach(e => { if (e.id !== keepId) toDeleteIds.add(e.id) })
-      } else {
-        const keepId = entries[0].id
-        entries.slice(1).forEach(e => toDeleteIds.add(e.id))
-      }
-    })
-
-    debriefMap.forEach((entries) => {
-      if (entries.length <= 1) return
-      const completed = entries.filter(e => (e.amount || 0) > 0 || e.source_type === 'debrief_submission')
-      if (completed.length > 0) {
-        const keepId = completed[0].id
-        entries.forEach(e => { if (e.id !== keepId) toDeleteIds.add(e.id) })
-      } else {
-        const keepId = entries[0].id
-        entries.slice(1).forEach(e => toDeleteIds.add(e.id))
-      }
-    })
-
-    sourceIdMap.forEach((entries) => {
-      if (entries.length <= 1) return
-      const unflagged = entries.filter(e => !toDeleteIds.has(e.id))
-      if (unflagged.length > 1) {
-        const keepId = unflagged[0].id
-        unflagged.slice(1).forEach(e => toDeleteIds.add(e.id))
-      }
-    })
-
-    // Pass 3: Exact description + amount duplicates on the same date
-    const exactSeen = new Map()
-    for (const entry of allHistory) {
-      if (toDeleteIds.has(entry.id)) continue
-      const desc = cleanDescription(entry.description || '').toLowerCase()
-      const amount = Number(entry.amount) || 0
-      const localDateStr = getLocalDateStr(entry.created_at ? new Date(entry.created_at) : new Date())
-      const key = `${desc}|${amount}|${localDateStr}`
-      if (exactSeen.has(key)) {
-        toDeleteIds.add(entry.id)
-      } else {
-        exactSeen.set(key, entry.id)
-      }
-    }
-
-    // Execute deletions in batches
-    const deleteList = Array.from(toDeleteIds)
-    if (deleteList.length > 0) {
-      for (let i = 0; i < deleteList.length; i += 50) {
-        const batch = deleteList.slice(i, i + 50)
-        const { error: delErr } = await supabase.from('xp_history').delete().in('id', batch).eq('user_id', userId)
-        if (delErr) {
-          console.warn('[XP Cleanup] Batch delete failed, falling back to individual deletes:', delErr)
-          for (const singleId of batch) {
-            await supabase.from('xp_history').delete().eq('id', singleId).eq('user_id', userId)
-          }
-        }
-      }
-    }
-
-    // Recalculate true total_xp strictly from all remaining records
-    const remaining = await fetchAllXpHistory(supabase, userId, 'amount', false)
-    const trueTotalXp = (remaining || []).reduce((sum, r) => sum + (r.amount || 0), 0)
-    const safeXp = Math.max(0, trueTotalXp)
-    const newLevel = calculateLevel(safeXp)
-    const newRank = getRankForXp(safeXp).code
-
-    try {
-      await supabase
-        .from('profiles')
-        .update({
-          total_xp: safeXp,
-          current_level: newLevel,
-          current_rank: newRank
-        })
-        .eq('id', userId)
-    } catch (profErr) {
-      await supabase
-        .from('profiles')
-        .update({ total_xp: safeXp })
-        .eq('id', userId)
-    }
-
-    return {
-      cleanedCount: deleteList.length,
-      totalXp: safeXp,
-      level: newLevel
-    }
-  } catch (err) {
-    console.error('Error during cleanupAllDuplicateXP:', err)
-    return { cleanedCount: 0, totalXp: 0, level: 1 }
-  }
 }

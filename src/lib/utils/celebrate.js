@@ -87,7 +87,7 @@ function tick() {
  * @param {{ x?: number, y?: number, count?: number, spread?: number, power?: number, colors?: string[] }} opts
  *   x / y are viewport fractions (0–1). Defaults to the centre of the screen.
  */
-export function confetti({ x = 0.5, y = 0.5, count = 70, spread = Math.PI * 2, power = 9, colors, angle = -Math.PI / 2 } = {}) {
+function confetti({ x = 0.5, y = 0.5, count = 70, spread = Math.PI * 2, power = 9, colors, angle = -Math.PI / 2 } = {}) {
   if (typeof window === 'undefined' || prefersReducedMotion()) return
   ensureCanvas()
   colors = colors || seasonalPalette()
@@ -125,14 +125,6 @@ export const hapticSuccess = () => haptic([12, 24, 18])
 export const hapticWarning = () => haptic([24, 30, 24])
 
 let lastLocalBurst = 0
-
-/** Burst at a viewport pixel position — used for taps on completion controls. */
-export function celebrateAt(clientX, clientY) {
-  if (typeof window === 'undefined') return
-  lastLocalBurst = Date.now()
-  haptic(14)
-  confetti({ x: clientX / window.innerWidth, y: clientY / window.innerHeight, count: 42, spread: Math.PI * 0.9, power: 9 })
-}
 
 /**
  * Small win (XP gain): a quick upward pop near the toast. Skipped when the

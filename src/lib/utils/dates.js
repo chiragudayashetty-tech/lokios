@@ -61,37 +61,10 @@ export function formatDate(date, format = 'YYYY-MM-DD') {
 }
 
 /**
- * Check if a date is today.
- */
-export function isToday(date) {
-  const d = new Date(date)
-  const now = new Date()
-  return (
-    d.getDate() === now.getDate() &&
-    d.getMonth() === now.getMonth() &&
-    d.getFullYear() === now.getFullYear()
-  )
-}
-
-/**
- * Check if a date is yesterday.
- */
-export function isYesterday(date) {
-  const d = new Date(date)
-  const yesterday = new Date()
-  yesterday.setDate(yesterday.getDate() - 1)
-  return (
-    d.getDate() === yesterday.getDate() &&
-    d.getMonth() === yesterday.getMonth() &&
-    d.getFullYear() === yesterday.getFullYear()
-  )
-}
-
-/**
  * Get start of week (Monday) for a given date.
  */
 /** settings.weekStart (1 = Monday, 0 = Sunday), read without importing the settings module. */
-export function getWeekStartPref() {
+function getWeekStartPref() {
   if (typeof window === 'undefined') return 1
   try {
     const v = JSON.parse(localStorage.getItem('lokios_settings') || '{}').weekStart
@@ -119,55 +92,6 @@ export function getEndOfWeek(date) {
   end.setDate(start.getDate() + 6)
   end.setHours(23, 59, 59, 999)
   return end
-}
-
-/**
- * Get the number of days in a given month.
- */
-export function getDaysInMonth(year, month) {
-  return new Date(year, month + 1, 0).getDate()
-}
-
-/**
- * Get relative time string: '2 hours ago', 'yesterday', etc.
- */
-export function getRelativeTime(date) {
-  const d = new Date(date)
-  const now = new Date()
-  const diffMs = now - d
-  const diffSec = Math.floor(diffMs / 1000)
-  const diffMin = Math.floor(diffSec / 60)
-  const diffHr = Math.floor(diffMin / 60)
-  const diffDays = Math.floor(diffHr / 24)
-
-  if (diffSec < 60) return 'just now'
-  if (diffMin < 60) return `${diffMin} minute${diffMin !== 1 ? 's' : ''} ago`
-  if (diffHr < 24) return `${diffHr} hour${diffHr !== 1 ? 's' : ''} ago`
-  if (isYesterday(d)) return 'yesterday'
-  if (diffDays < 7) return `${diffDays} day${diffDays !== 1 ? 's' : ''} ago`
-  if (diffDays < 30) {
-    const weeks = Math.floor(diffDays / 7)
-    return `${weeks} week${weeks !== 1 ? 's' : ''} ago`
-  }
-  if (diffDays < 365) {
-    const months = Math.floor(diffDays / 30)
-    return `${months} month${months !== 1 ? 's' : ''} ago`
-  }
-  const years = Math.floor(diffDays / 365)
-  return `${years} year${years !== 1 ? 's' : ''} ago`
-}
-
-/**
- * Format a duration in hours to a human-readable string.
- * e.g., 2.5 → '2h 30m'
- */
-export function formatDuration(hours) {
-  if (!hours || hours <= 0) return '0m'
-  const h = Math.floor(hours)
-  const m = Math.round((hours - h) * 60)
-  if (h === 0) return `${m}m`
-  if (m === 0) return `${h}h`
-  return `${h}h ${m}m`
 }
 
 /**
