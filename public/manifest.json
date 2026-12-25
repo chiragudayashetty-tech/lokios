@@ -2,7 +2,7 @@
   "name": "LokiOS",
   "short_name": "LokiOS",
   "description": "Minimal operating system for goals, notes and money.",
-  "start_url": "/goals",
+  "start_url": "/budget",
   "display": "standalone",
   "background_color": "#07070a",
   "theme_color": "#07070a",

@@ -17,8 +17,8 @@ const CORS = {
   'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
 }
 
-const INSTRUCTIONS = `You are connected to Loki OS, the owner's app for goals, notes and money. Plans and tasks live in Google Calendar, not here.
-Write tools (add_note, log_expense, log_business_expense) change real data: use them only when the owner asks, and say what changed.
+const INSTRUCTIONS = `You are connected to Loki OS, the owner's app for goals and money. Plans and tasks live in Google Calendar, not here.
+Write tools (log_expense, log_business_expense) change real data: use them only when the owner asks, and say what changed.
 Dates are YYYY-MM-DD in the owner's local time.
 Business spending goes to log_business_expense, personal spending to log_expense.`
 
