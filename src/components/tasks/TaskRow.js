@@ -25,10 +25,10 @@ export default function TaskRow({ task, goalTitle, tasks, onResult }) {
         {goalTitle && <span className="block text-xs text-sky-400 truncate">{goalTitle}</span>}
       </span>
       {!done && (
-        <input type="date" value={task.due_date || ''} aria-label={`Due date of ${task.title}`} className="bg-transparent text-xs text-zinc-400"
+        <input type="date" value={task.due_date || ''} aria-label={`Due date of ${task.title}`} className="text-zinc-400 shrink-0" style={{ width: 118, minHeight: 0, padding: 0, border: 0, background: 'transparent', fontSize: 12 }}
           onChange={async (e) => onResult(await tasks.update(task.id, { due_date: e.target.value || null }))} />
       )}
-      <button type="button" onClick={async () => confirm(`Delete "${task.title}"?`) && onResult(await tasks.remove(task.id))} aria-label={`Delete ${task.title}`} className="text-zinc-600 p-1"><Trash2 size={14} /></button>
+      <button type="button" onClick={async () => confirm(`Delete "${task.title}"?`) && onResult(await tasks.remove(task.id))} aria-label={`Delete ${task.title}`} className="text-zinc-600 p-1 shrink-0"><Trash2 size={14} /></button>
     </div>
   )
 }

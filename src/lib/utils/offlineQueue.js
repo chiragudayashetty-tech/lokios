@@ -4,7 +4,6 @@
 
 const KEY = 'lokios_offline_queue'
 const handlers = new Map()
-const listeners = new Set()
 let flushing = false
 
 export function isOffline() {
@@ -18,7 +17,6 @@ export function getQueue() {
 
 function setQueue(q) {
   try { localStorage.setItem(KEY, JSON.stringify(q)) } catch {}
-  listeners.forEach(fn => fn(q.length))
 }
 
 export function enqueue(op) {
@@ -31,11 +29,6 @@ export function enqueue(op) {
 export function registerOfflineHandler(type, fn) {
   handlers.set(type, fn)
   if (!isOffline()) flushQueue()
-}
-
-export function onQueueChange(fn) {
-  listeners.add(fn)
-  return () => listeners.delete(fn)
 }
 
 /** Replay queued ops in order; ops whose handler isn't registered yet stay queued. */

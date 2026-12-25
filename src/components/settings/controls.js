@@ -24,25 +24,6 @@ export function Row({ label, hint, children, stack = false }) {
   )
 }
 
-export function Toggle({ checked, onChange, label, disabled }) {
-  return (
-    <button type="button" role="switch" aria-checked={!!checked} aria-label={label} disabled={disabled} className={`settings-toggle ${checked ? 'is-on' : ''}`} onClick={() => onChange(!checked)}>
-      <span />
-    </button>
-  )
-}
-
-/** Segmented control: options = [{ id, label }]. */
-export function Segmented({ value, options, onChange, label }) {
-  return (
-    <div className="set-seg" role="radiogroup" aria-label={label}>
-      {options.map((o) => (
-        <button key={String(o.id)} type="button" role="radio" aria-checked={value === o.id} className={value === o.id ? 'is-on' : ''} onClick={() => onChange(o.id)} title={o.hint}>{o.label}</button>
-      ))}
-    </div>
-  )
-}
-
 function NumberDraft({ value, min, max, step, onCommit, label }) {
   const [draft, setDraft] = useState(String(value ?? ''))
   const commit = () => {

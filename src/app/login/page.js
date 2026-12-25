@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Shield, Mail, Lock, ArrowRight, Loader2 } from 'lucide-react'
 import { motion } from 'framer-motion'
-import TypewriterText from '@/components/ui/TypewriterText'
 
 const AUTH_PILLARS = [
   { value: '1', label: 'Private console' },
@@ -134,11 +133,7 @@ export default function Login() {
             <div>
               <p className="auth-kicker">Secure entry</p>
               <h2 className="auth-card-title">Access the console</h2>
-              <TypewriterText
-                text="Initializing command center..."
-                speed={42}
-                className="auth-subtitle"
-              />
+              <p className="auth-subtitle">Tasks, goals, notes and money.</p>
             </div>
           </div>
 

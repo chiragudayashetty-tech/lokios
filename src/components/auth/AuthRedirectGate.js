@@ -3,7 +3,7 @@
 import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import WinterLoader from '@/components/ui/WinterLoader'
+import Loading from '@/app/loading'
 
 export default function AuthRedirectGate() {
   const router = useRouter()
@@ -37,5 +37,5 @@ export default function AuthRedirectGate() {
     })
   }, [router])
 
-  return <WinterLoader label="Waking up your console" fullscreen />
+  return <Loading />
 }

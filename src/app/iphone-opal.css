@@ -62,14 +62,6 @@ body::after {
   border-color: rgba(134, 197, 169, 0.32);
 }
 
-.opal-tap {
-  -webkit-tap-highlight-color: transparent;
-  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
-}
-.opal-tap:active:not(:disabled) {
-  transform: scale(0.965);
-}
-
 /* ── Primary Button (Botanical Sage) ────────────────────────────────────── */
 .opal-3d-btn {
   display: inline-flex;
@@ -102,40 +94,6 @@ body::after {
 }
 
 /* ── Compact Top Progress Capsule ───────────────────────────────────────── */
-.opal-hud {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  max-width: 720px;
-  min-height: 52px;
-  padding: 8px 12px;
-  border-radius: 18px;
-  text-decoration: none;
-  color: inherit;
-  background: #151a1c;
-  border: 1px solid rgba(242, 236, 228, 0.085);
-  -webkit-tap-highlight-color: transparent;
-  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease;
-}
-.opal-hud:hover {
-  border-color: rgba(134, 197, 169, 0.35);
-}
-.opal-hud:active {
-  transform: scale(0.985);
-}
-
-.opal-gem {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  overflow: hidden;
-  background: #0d1112;
-  border: 1px solid rgba(134, 197, 169, 0.28);
-}
 
 .opal-xp-track {
   position: relative;
@@ -153,9 +111,6 @@ body::after {
 }
 .opal-xp-fill-orange {
   background: #e69a5b;
-}
-.opal-xp-fill-emerald {
-  background: #86c5a9;
 }
 
 /* ── Check Button ───────────────────────────────────────────────────────── */
@@ -177,10 +132,6 @@ body::after {
 .opal-check:active:not(:disabled) {
   transform: scale(0.84);
 }
-.opal-check.is-priority {
-  border-color: #e69a5b;
-  background: rgba(230, 154, 91, 0.12);
-}
 .opal-check.is-done {
   background: #86c5a9;
   border-color: #86c5a9;
@@ -197,10 +148,6 @@ body::after {
   letter-spacing: -0.025em !important;
   color: #f2ece4 !important;
 }
-.page-subtitle {
-  color: #8f9893 !important;
-  font-size: 0.875rem !important;
-}
 
 /* ── Desktop Sidebar ────────────────────────────────────────────────────── */
 .sidebar {
@@ -209,10 +156,6 @@ body::after {
 }
 .nav-item.active {
   color: #86c5a9 !important;
-}
-.nav-active-pill {
-  background: rgba(134, 197, 169, 0.12) !important;
-  border: 1px solid rgba(134, 197, 169, 0.26) !important;
 }
 
 /* ── Floating 5-Tab Dock (iPhone 17 Pro Max) ────────────────────────────── */
@@ -259,10 +202,5 @@ body::after {
   .mobile-dock-item span {
     font-size: 10px !important;
     letter-spacing: 0.01em !important;
-  }
-  .mobile-dock-pill {
-    border-radius: 18px !important;
-    background: rgba(134, 197, 169, 0.14) !important;
-    border: 1px solid rgba(134, 197, 169, 0.28) !important;
   }
 }
