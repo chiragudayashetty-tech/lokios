@@ -148,7 +148,7 @@ export default function BudgetPage() {
         <BudgetModeSwitch />
 
         {/* Compact Hero Summary */}
-        <section className="opal-3d-card opal-3d-card-accent p-5 mb-4 space-y-3">
+        <section className="budget-hero p-5 mb-4 space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="text-[11px] font-bold uppercase tracking-wider text-[#86c5a9]">Today&apos;s Spend</div>
