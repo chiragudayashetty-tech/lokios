@@ -1,6 +1,6 @@
 # LokiOS
 
-A personal app for tasks, goals, notes and money. Next.js + Supabase, hosted on Vercel.
+A personal app for goals, notes and money. Next.js + Supabase, hosted on Vercel.
 
 - `npm run dev` to run it, `npm run build` to check it builds.
 - Environment variables: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`. For the Claude connector (`/api/mcp`) also `LOKIOS_MCP_TOKEN`, `LOKIOS_USER_ID`, `SUPABASE_SERVICE_ROLE_KEY`.

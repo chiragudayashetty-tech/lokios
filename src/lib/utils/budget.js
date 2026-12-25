@@ -1,6 +1,6 @@
 // Budget utilities, categories, and sync handlers
 import { createClient } from '@/lib/supabase/client'
-import { enqueue, isOffline, getQueue, registerOfflineHandler } from '@/lib/utils/offlineQueue'
+import { enqueue, dequeue, isOffline, getQueue, registerOfflineHandler } from '@/lib/utils/offlineQueue'
 import { getLocalDateStr } from '@/lib/utils/dates'
 
 export const BUDGET_CATEGORIES = [
@@ -191,7 +191,7 @@ export async function fetchBudgetLogs(userId) {
       return localLogs
     }
 
-    if (data && data.length > 0) {
+    if (data) {
       // Entries made offline aren't on the server yet: keep them in the list
       const pending = getQueue().filter(op => op.type === 'budget').map(op => op.entry).filter(e => !data.some(d => d.id === e.id))
       const merged = [...pending, ...data]
@@ -199,7 +199,6 @@ export async function fetchBudgetLogs(userId) {
       return merged
     }
 
-    return localLogs
   } catch (err) {
     return localLogs
   }
@@ -251,7 +250,8 @@ export async function addBudgetExpense(userId, expense) {
           ? `${fallbackEntry.description} [INCLUDE_DAILY]` 
           : '[INCLUDE_DAILY]'
       }
-      await supabase.from('budget_logs').insert(fallbackEntry)
+      const { error: again } = await supabase.from('budget_logs').insert(fallbackEntry)
+      if (again) throw again // queued below and retried
     }
   } catch (e) {
     // Network failure: keep it locally and retry when back online
@@ -274,15 +274,11 @@ async function replayBudgetEntry({ entry }) {
 }
 if (typeof window !== 'undefined') registerOfflineHandler('budget', replayBudgetEntry)
 
-// Delete an expense
+// Delete an expense. Returns { error } and keeps the row if the server refused.
 export async function deleteBudgetExpense(userId, id) {
-  if (!userId || !id) return
-  const localLogs = getLocalBudgetLogs(userId)
-  const updated = localLogs.filter(l => l.id !== id)
-  saveLocalBudgetLogs(userId, updated)
-
-  try {
-    const supabase = createClient()
-    await supabase.from('budget_logs').delete().eq('id', id).eq('user_id', userId)
-  } catch (e) {}
+  const { error } = await createClient().from('budget_logs').delete().eq('id', id).eq('user_id', userId)
+  if (error) return { error }
+  dequeue(`budget_${id}`) // else a queued copy would bring it back
+  saveLocalBudgetLogs(userId, getLocalBudgetLogs(userId).filter(l => l.id !== id))
+  return {}
 }

@@ -26,6 +26,8 @@ export function enqueue(op) {
   setQueue([...filtered, { ...op, queuedAt: Date.now() }])
 }
 
+export const dequeue = (key) => setQueue(getQueue().filter(x => x.key !== key))
+
 export function registerOfflineHandler(type, fn) {
   handlers.set(type, fn)
   if (!isOffline()) flushQueue()

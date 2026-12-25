@@ -14,7 +14,7 @@ const jakarta = Plus_Jakarta_Sans({ subsets: ['latin'], weight: ['500', '600', '
 
 export const metadata = {
   title: 'LokiOS',
-  description: 'Tasks, goals, notes and money.',
+  description: 'Goals, notes and money.',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,

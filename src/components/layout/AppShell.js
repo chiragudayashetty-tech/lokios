@@ -2,13 +2,13 @@
 
 import { useSyncExternalStore } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
-import { CheckSquare, Target, StickyNote, Wallet, Settings, LogOut } from 'lucide-react'
+import { usePathname, useRouter } from 'next/navigation'
+import { Target, StickyNote, Wallet, Settings, LogOut } from 'lucide-react'
 import { useOSSlice } from '@/lib/context/OSContext'
+import Tap from '@/components/ui/Tap'
 import AppServices from '@/components/layout/AppServices'
 
 const NAV = [
-  { href: '/tasks', icon: CheckSquare, label: 'Tasks' },
   { href: '/goals', icon: Target, label: 'Goals' },
   { href: '/notes', icon: StickyNote, label: 'Notes' },
   { href: '/budget', icon: Wallet, label: 'Budget' },
@@ -18,6 +18,7 @@ const CHROMELESS = [/^\/$/, /^\/login/, /^\/auth\//]
 
 export default function AppShell({ children }) {
   const pathname = usePathname() || '/'
+  const router = useRouter()
   const { user, signOut } = useOSSlice('auth')
   // The server has no cached sign-in, so draw nothing until the browser takes over
   const inBrowser = useSyncExternalStore(() => () => {}, () => true, () => false)
@@ -29,7 +30,7 @@ export default function AppShell({ children }) {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="sidebar-header">
-          <Link href="/tasks" className="logo"><span className="logo-text">LokiOS</span></Link>
+          <Link href="/goals" className="logo"><span className="logo-text">LokiOS</span></Link>
         </div>
         <nav className="nav-list">
           {NAV.map(({ href, icon: Icon, label }) => (
@@ -43,14 +44,14 @@ export default function AppShell({ children }) {
         </div>
       </aside>
 
-      <main className="main-content">{children}</main>
+      <main className="main-content"><div key={pathname} className="page-rise">{children}</div></main>
       <AppServices />
 
       <nav className="mobile-nav" aria-label="Primary">
         {NAV.map(({ href, icon: Icon, label }) => (
-          <Link key={href} href={href} className={`mobile-dock-item ${active(href) ? 'is-active' : ''}`} aria-current={active(href) ? 'page' : undefined}>
+          <Tap key={href} onTap={() => router.push(href)} className={`mobile-dock-item ${active(href) ? 'is-active' : ''}`} current={active(href) ? 'page' : undefined}>
             <Icon size={19} /><span>{label}</span>
-          </Link>
+          </Tap>
         ))}
       </nav>
     </div>
