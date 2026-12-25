@@ -6,8 +6,6 @@
 import { createClient } from '@/lib/supabase/client'
 import { getLocalDateStr } from '@/lib/utils/dates'
 import { isMissingSchema } from '@/lib/utils/schema'
-import { emitGame } from '@/lib/utils/gamification'
-import { formatMoney } from '@/lib/utils/money'
 
 export const CYCLES = { weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' }
 
@@ -102,9 +100,6 @@ export async function runSubscriptionAutopilot(userId, today = getLocalDateStr()
       next = advanceDate(next, sub.cycle, sub.billing_day)
     }
     await sb.from('subscriptions').update({ next_charge_date: next }).eq('id', sub.id)
-  }
-  for (const { sub } of logged.slice(-3)) {
-    emitGame('toast', { icon: 'wallet', title: `${sub.name} ${formatMoney(sub.amount)} logged`, sub: sub.scope === 'business' ? 'Business subscription · logged to business expenses' : 'Subscription autopilot · counted in monthly bills', tone: 'accent' })
   }
   return logged
 }

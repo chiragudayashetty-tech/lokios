@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Plus, Trash2, ChevronDown } from 'lucide-react'
-import AppShell from '@/components/layout/AppShell'
 import BudgetModeSwitch from '@/components/budget/BudgetModeSwitch'
 import SubscriptionsPanel from '@/components/budget/SubscriptionsPanel'
 import { useOSSlice } from '@/lib/context/OSContext'
@@ -104,7 +103,7 @@ export default function BusinessPage() {
   }
 
   return (
-    <AppShell>
+    <>
       <div className="page-container" style={{ maxWidth: 660 }}>
         <BudgetModeSwitch />
 
@@ -209,6 +208,6 @@ export default function BusinessPage() {
           </Accordion>
         </div>
       </div>
-    </AppShell>
+    </>
   )
 }

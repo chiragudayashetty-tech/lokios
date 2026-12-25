@@ -8,11 +8,7 @@ import { useTable } from '@/lib/hooks/useTable'
 import { getSettings } from '@/lib/settings'
 import { getLocalDateStr } from '@/lib/utils/dates'
 import { formatMoney } from '@/lib/utils/money'
-import { robustAwardXP } from '@/lib/utils/xpFallback'
-import { emitGame } from '@/lib/utils/gamification'
-import { celebrateBig } from '@/lib/utils/celebrate'
 
-const JAR_DONE_XP = 50
 const EMOJIS = ['🏍️', '💻', '✈️', '🏠', '📷', '🎓', '🛟', '💍', '🎸', '🚀']
 
 /** Animated liquid jar (pct 0–1). */
@@ -114,11 +110,6 @@ export default function SavingsPanel({ userId }) {
     const reached = saved >= Number(jar.target_amount)
     if (reached && !jar.completed_at) patch.completed_at = new Date().toISOString()
     await jars.update(jar.id, patch)
-    if (reached && !jar.completed_at) {
-      await robustAwardXP(userId, JAR_DONE_XP, 'savings_jar', `jar_${jar.id}_done`, `🫙 Savings goal reached — ${jar.name}`, 'discipline')
-      celebrateBig()
-      emitGame('toast', { icon: 'piggy', title: `${jar.name} fully funded!`, sub: `${formatMoney(jar.target_amount)} saved · +${JAR_DONE_XP} XP`, tone: 'gold', big: true })
-    }
   }
 
   const all = [...jars.rows].sort((a, b) => (!!a.completed_at - !!b.completed_at) || String(a.target_date || '9999').localeCompare(String(b.target_date || '9999')))
