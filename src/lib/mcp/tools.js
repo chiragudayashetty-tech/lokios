@@ -1,4 +1,4 @@
-// Loki OS tools for Claude: goals, notes and money.
+// Loki OS tools for Claude: goals and money.
 import { z } from 'zod'
 import { getLocalDateStr } from '@/lib/utils/dates'
 import { addBusinessExpense, BIZ_CATEGORIES, PAYMENT_MODES } from '@/lib/utils/businessExpenses'
@@ -21,20 +21,12 @@ export function registerTools(server, asOwner) {
     return { date: day, goals: await activeGoals(sb, uid), spend }
   })
 
-  tool('get_history', 'Loki OS history', 'Latest rows of one area: goals, notes, budget_logs, business_expenses.', {
-    area: z.enum(['goals', 'notes', 'budget_logs', 'business_expenses']), limit: z.number().int().min(1).max(200).default(50),
+  tool('get_history', 'Loki OS history', 'Latest rows of one area: goals, budget_logs, business_expenses.', {
+    area: z.enum(['goals', 'budget_logs', 'business_expenses']), limit: z.number().int().min(1).max(200).default(50),
   }, async ({ area, limit }, sb, uid) => {
-    const notes = area === 'notes'
-    let q = sb.from(notes ? 'workspace_documents' : area).select(notes ? 'id, title, text:content->>text, updated_at' : '*').eq('user_id', uid)
-    if (notes) q = q.is('archived_at', null)
-    const rows = must(await q.order(notes ? 'updated_at' : 'created_at', { ascending: false }).limit(limit), area)
+    const rows = must(await sb.from(area).select('*').eq('user_id', uid).order('created_at', { ascending: false }).limit(limit), area)
     return { area, count: rows.length, rows }
   })
-
-  tool('add_note', 'Add note', 'Save a text note.', { title: z.string().max(200).default(''), text: z.string().min(1).max(20000) }, async (a, sb, uid) => {
-    const row = must(await sb.from('workspace_documents').insert({ user_id: uid, title: a.title, content: { text: a.text } }).select('id').single(), 'add note')
-    return { saved: true, id: row.id }
-  }, write)
 
   tool('log_expense', 'Log expense', `Log personal spending (₹). Categories: ${BUDGET_CATEGORIES.map((c) => c.id).join(', ')}.`, {
     amount: z.number().positive().max(10000000), category: z.string().default('other'), description: z.string().max(500).optional(),

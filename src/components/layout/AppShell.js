@@ -3,15 +3,14 @@
 import { useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { Target, StickyNote, Wallet, Settings, LogOut } from 'lucide-react'
+import { Target, Wallet, Settings, LogOut } from 'lucide-react'
 import { useOSSlice } from '@/lib/context/OSContext'
 import Tap from '@/components/ui/Tap'
 import AppServices from '@/components/layout/AppServices'
 
 const NAV = [
-  { href: '/goals', icon: Target, label: 'Goals' },
-  { href: '/notes', icon: StickyNote, label: 'Notes' },
   { href: '/budget', icon: Wallet, label: 'Budget' },
+  { href: '/goals', icon: Target, label: 'Goals' },
   { href: '/settings', icon: Settings, label: 'Settings' },
 ]
 const CHROMELESS = [/^\/$/, /^\/login/, /^\/auth\//]
@@ -30,7 +29,7 @@ export default function AppShell({ children }) {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="sidebar-header">
-          <Link href="/goals" className="logo"><span className="logo-text">LokiOS</span></Link>
+          <Link href="/budget" className="logo"><span className="logo-text">LokiOS</span></Link>
         </div>
         <nav className="nav-list">
           {NAV.map(({ href, icon: Icon, label }) => (

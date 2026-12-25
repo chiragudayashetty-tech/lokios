@@ -17,7 +17,7 @@ export default function AuthRedirectGate() {
     } catch (e) {}
 
     if (cachedUser) {
-      router.replace('/goals')
+      router.replace('/budget')
       return
     }
 
@@ -28,7 +28,7 @@ export default function AuthRedirectGate() {
         try {
           localStorage.setItem('lokios_cached_user', JSON.stringify(session.user))
         } catch (e) {}
-        router.replace('/goals')
+        router.replace('/budget')
       } else {
         router.replace('/login')
       }
