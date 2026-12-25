@@ -6,6 +6,7 @@ import { Plus, Trash2, ChevronDown } from 'lucide-react'
 import BudgetModeSwitch from '@/components/budget/BudgetModeSwitch'
 import SubscriptionsPanel from '@/components/budget/SubscriptionsPanel'
 import { useOSSlice } from '@/lib/context/OSContext'
+import Tap from '@/components/ui/Tap'
 import { getLocalDateStr } from '@/lib/utils/dates'
 import { hapticSuccess, hapticTap } from '@/lib/utils/celebrate'
 import {
@@ -57,6 +58,7 @@ export default function BusinessPage() {
   const thisMonth = monthKey()
 
   const [rows, setRows] = useState([])
+  const [error, setError] = useState('')
   const [openId, setOpenId] = useState(null)
   const [amount, setAmount] = useState('')
   const [category, setCategory] = useState(BIZ_CATEGORIES[0]?.id || 'other')
@@ -66,7 +68,8 @@ export default function BusinessPage() {
   const reload = async () => {
     if (!user?.id) return
     const res = await fetchBusinessExpenses(user.id)
-    setRows(res?.rows || [])
+    setError(res.error ? `Could not load: ${res.error.message}` : '')
+    if (!res.error) setRows(res.rows)
   }
 
   useEffect(() => { reload() }, [user?.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -84,7 +87,8 @@ export default function BusinessPage() {
         vendor,
         date: today,
       })
-      if (!res?.error) {
+      setError(res.error ? `Not saved: ${res.error.message}` : '')
+      if (!res.error) {
         hapticSuccess()
         setAmount('')
         setVendor('')
@@ -97,7 +101,9 @@ export default function BusinessPage() {
 
   const handleDelete = async (id) => {
     if (!user?.id) return
-    await deleteBusinessExpense(user.id, id)
+    const { error: e } = await deleteBusinessExpense(user.id, id)
+    setError(e ? `Not deleted: ${e.message}` : '')
+    if (e) return
     setRows((prev) => prev.filter((r) => r.id !== id))
     hapticTap()
   }
@@ -150,11 +156,14 @@ export default function BusinessPage() {
               placeholder="Vendor / note (optional)"
               className="flex-1 rounded-xl bg-[#0d1112] border border-white/[0.1] px-3 py-2.5 text-sm text-[#f2ece4] placeholder:text-[#838c87] focus:outline-none focus:border-[#86c5a9]/60"
             />
-            <button type="submit" disabled={!amount || saving} className="opal-3d-btn shrink-0">
+            <Tap disabled={!amount || saving} className="opal-3d-btn shrink-0" onTap={(e) => e.target.form.requestSubmit()}>
               <Plus size={15} /> Add
-            </button>
+            </Tap>
+            <button type="submit" hidden />
           </div>
         </form>
+
+        {error && <p role="alert" className="text-rose-400 text-sm mb-3">{error}</p>}
 
         <div className="space-y-2.5">
           <Accordion id="entries" openId={openId} setOpenId={setOpenId} title="Recent expenses" right={summary.rows.length}>

@@ -17,8 +17,10 @@ import {
   addBudgetExpense,
   deleteBudgetExpense,
   getLocalDailyBudget,
-  saveLocalDailyBudget,
 } from '@/lib/utils/budget'
+import Tap from '@/components/ui/Tap'
+import { saveSettings } from '@/lib/settings'
+import { useSettings } from '@/lib/hooks/useSettings'
 
 function Accordion({ id, openId, setOpenId, title, right, children }) {
   const isOpen = openId === id
@@ -56,6 +58,8 @@ export default function BudgetPage() {
   const { user } = useOSSlice('auth')
   const today = getLocalDateStr()
   const thisMonth = today.slice(0, 7)
+  const { monthlyBills, dailyBudget } = useSettings()
+  const [error, setError] = useState('')
 
   const [logs, setLogs] = useState([])
   const [dailyLimit, setDailyLimit] = useState(500)
@@ -70,11 +74,11 @@ export default function BudgetPage() {
 
   useEffect(() => {
     if (!user?.id) return
-    const lim = getLocalDailyBudget(user.id) || 500
+    const lim = getLocalDailyBudget(user.id)
     setDailyLimit(lim)
     setLimitDraft(String(lim))
     fetchBudgetLogs(user.id).then((rows) => setLogs(rows || [])).catch(() => {})
-  }, [user?.id])
+  }, [user?.id, dailyBudget])
 
   const summary = useMemo(() => {
     const todayRows = logs.filter((l) => l.date === today && !isExcludedFromDaily(l))
@@ -103,7 +107,7 @@ export default function BudgetPage() {
       const res = await addBudgetExpense(user.id, {
         amount: num,
         category,
-        note: note.trim() || cat?.shortLabel || category,
+        description: note.trim(),
         date: today,
         exclude_from_daily: !!cat?.defaultExcludeDaily,
       })
@@ -121,15 +125,17 @@ export default function BudgetPage() {
 
   const handleDelete = async (id) => {
     if (!user?.id) return
-    await deleteBudgetExpense(user.id, id)
+    const { error: e } = await deleteBudgetExpense(user.id, id)
+    setError(e ? `Not deleted: ${e.message}` : '')
+    if (e) return
     setLogs((prev) => prev.filter((l) => l.id !== id))
     hapticTap()
   }
 
   const saveLimit = () => {
-    const val = Math.max(50, Math.round(parseFloat(limitDraft) || 500))
+    const val = Math.max(50, Math.round(parseFloat(limitDraft) || 1000))
     setDailyLimit(val)
-    if (user?.id) saveLocalDailyBudget(user.id, val)
+    saveSettings({ dailyBudget: val }, user?.id)
     setEditingLimit(false)
     hapticTap()
   }
@@ -220,11 +226,14 @@ export default function BudgetPage() {
               placeholder="Quick note (optional)"
               className="flex-1 rounded-xl bg-[#0d1112] border border-white/[0.1] px-3 py-2.5 text-sm text-[#f2ece4] placeholder:text-[#838c87] focus:outline-none focus:border-[#86c5a9]/60"
             />
-            <button type="submit" disabled={!amount || saving} className="opal-3d-btn shrink-0">
+            <Tap disabled={!amount || saving} className="opal-3d-btn shrink-0" onTap={(e) => e.target.form.requestSubmit()}>
               <Plus size={15} /> Add
-            </button>
+            </Tap>
+            <button type="submit" hidden />
           </div>
         </form>
+
+        {error && <p role="alert" className="text-rose-400 text-sm mb-3">{error}</p>}
 
         {/* Short Collapsible Dropdowns */}
         <div className="space-y-2.5">
@@ -236,7 +245,7 @@ export default function BudgetPage() {
                 {summary.monthRows.slice(0, 12).map((row) => (
                   <div key={row.id} className="py-2 flex items-center justify-between gap-2 text-xs">
                     <div className="min-w-0">
-                      <div className="text-[#f2ece4] font-medium truncate">{row.note || getCategoryById(row.category)?.shortLabel || 'Expense'}</div>
+                      <div className="text-[#f2ece4] font-medium truncate">{String(row.description || '').replace(/\s*\[[^\]]*\]/g, '') || getCategoryById(row.category)?.shortLabel || 'Expense'}</div>
                       <div className="text-[10px] text-[#838c87]">{row.date} · {getCategoryById(row.category)?.shortLabel || row.category}</div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
@@ -276,7 +285,7 @@ export default function BudgetPage() {
 
           <Accordion id="subs" openId={openId} setOpenId={setOpenId} title="Subscriptions & savings">
             <div className="space-y-4">
-              <SubscriptionsPanel userId={user?.id} scope="personal" />
+              <SubscriptionsPanel userId={user?.id} scope="personal" billsLimit={monthlyBills} />
               <SavingsPanel userId={user?.id} />
             </div>
           </Accordion>

@@ -11,7 +11,7 @@ const PAGES = `lokios-pages-${VERSION}`
 const ASSETS = `lokios-assets-${VERSION}`
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(PAGES).then(c => c.addAll(['/tasks']).catch(() => {})))
+  event.waitUntil(caches.open(PAGES).then(c => c.addAll(['/goals']).catch(() => {})))
   self.skipWaiting()
 })
 
@@ -53,7 +53,7 @@ async function networkFirst(req, name) {
     if (res.ok) (await caches.open(name)).put(req, res.clone())
     return res
   } catch {
-    return (await caches.match(req)) || (await caches.match('/tasks'))  || Response.error()
+    return (await caches.match(req)) || (await caches.match('/goals'))  || Response.error()
   }
 }
 
@@ -70,7 +70,7 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     const existing = all.find(c => 'focus' in c)
-    if (existing) { await existing.navigate('/tasks').catch(() => {}); return existing.focus() }
-    return self.clients.openWindow('/tasks')
+    if (existing) { await existing.navigate('/goals').catch(() => {}); return existing.focus() }
+    return self.clients.openWindow('/goals')
   })())
 })

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Plus, Trash2, Eraser, Pencil } from 'lucide-react'
+import Tap from '@/components/ui/Tap'
 import { useOSSlice } from '@/lib/context/OSContext'
 import { createClient } from '@/lib/supabase/client'
 
@@ -48,8 +49,8 @@ function Scribble({ initial, onChange }) {
   return (
     <div>
       <div className="flex gap-2 mb-2">
-        <button type="button" className={`btn btn-sm ${erase ? 'btn-ghost' : 'btn-secondary'}`} onClick={() => setErase(false)}><Pencil size={13} /> Pen</button>
-        <button type="button" className={`btn btn-sm ${erase ? 'btn-secondary' : 'btn-ghost'}`} onClick={() => setErase(true)}><Eraser size={13} /> Eraser</button>
+        <Tap className={`btn btn-sm ${erase ? 'btn-ghost' : 'btn-secondary'}`} onTap={() => setErase(false)}><Pencil size={13} /> Pen</Tap>
+        <Tap className={`btn btn-sm ${erase ? 'btn-secondary' : 'btn-ghost'}`} onTap={() => setErase(true)}><Eraser size={13} /> Eraser</Tap>
       </div>
       <canvas ref={ref} width={W} height={H} aria-label="Scribble area" className="w-full rounded-xl border border-white/[0.1]" style={{ touchAction: 'none' }}
         onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); last.current = point(e); draw(e) }}
@@ -60,7 +61,8 @@ function Scribble({ initial, onChange }) {
 
 /** Autosaves a second after the last change, and when the note is closed. */
 function Editor({ note, userId, onClose }) {
-  const data = useRef({ title: note.title || '', text: note.content?.text || '', sketch: note.content?.sketch || null })
+  const [first] = useState(() => ({ title: note.title || '', text: note.content?.text || '', sketch: note.content?.sketch || null }))
+  const data = useRef({ ...first })
   const dirty = useRef(false)
   const timer = useRef(null)
   const [status, setStatus] = useState('')
@@ -98,9 +100,9 @@ function Editor({ note, userId, onClose }) {
         <button type="button" className="btn btn-ghost btn-sm" onClick={async () => (await save()) && onClose()}><ArrowLeft size={14} /> Notes</button>
         <span role="status" className="text-xs text-zinc-500">{status}</span>
       </div>
-      <input className="input" defaultValue={data.current.title} onChange={(e) => change({ title: e.target.value })} placeholder="Title" aria-label="Title" />
-      <textarea className="input" rows={8} defaultValue={data.current.text} onChange={(e) => change({ text: e.target.value })} placeholder="Type anything…" aria-label="Note" />
-      <Scribble initial={data.current.sketch} onChange={(sketch) => change({ sketch })} />
+      <input className="input" defaultValue={first.title} onChange={(e) => change({ title: e.target.value })} placeholder="Title" aria-label="Title" />
+      <textarea className="input" rows={8} defaultValue={first.text} onChange={(e) => change({ text: e.target.value })} placeholder="Type anything…" aria-label="Note" />
+      <Scribble initial={first.sketch} onChange={(sketch) => change({ sketch })} />
     </div>
   )
 }
@@ -114,7 +116,10 @@ async function importLocalNotes(sb, userId) {
     old = JSON.parse(localStorage.getItem(`lokios_topic_notes_${userId}`) || '[]')
   } catch { return }
   if (old.length) {
-    const { error } = await sb.from('workspace_documents').insert(old.map((n) => ({ user_id: userId, title: n.title, content: { text: n.body || '' } })))
+    // ids are saved first, so a reload halfway through writes the same rows again instead of copies
+    old = old.map((n) => ({ ...n, docId: n.docId || crypto.randomUUID() }))
+    localStorage.setItem(`lokios_topic_notes_${userId}`, JSON.stringify(old))
+    const { error } = await sb.from('workspace_documents').upsert(old.map((n) => ({ id: n.docId, user_id: userId, title: n.title, content: { text: n.body || '' } })), { onConflict: 'id', ignoreDuplicates: true })
     if (error) return
   }
   localStorage.setItem(flag, '1')
@@ -154,12 +159,12 @@ export default function NotesPage() {
         <>
           <div className="flex items-center justify-between mb-4">
             <h1 className="page-title text-2xl">Notes</h1>
-            <button type="button" className="btn btn-primary" onClick={() => setOpen({ id: crypto.randomUUID() })}><Plus size={15} /> New note</button>
+            <Tap className="btn btn-primary" onTap={() => setOpen({ id: crypto.randomUUID() })}><Plus size={15} /> New note</Tap>
           </div>
           {error && <p role="alert" className="text-rose-400 text-sm mb-3">{error}</p>}
           {notes?.length === 0 && <p className="text-zinc-500 text-sm">No notes yet.</p>}
           {notes?.map((n) => (
-            <div key={n.id} className="flex items-center gap-3 py-3 border-b border-white/[0.07]">
+            <div key={n.id} className="note-card">
               <button type="button" className="flex-1 min-w-0 text-left" onClick={() => setOpen(n)}>
                 <div className="text-sm font-medium text-zinc-100 truncate">{n.title || 'Untitled'}</div>
                 <div className="text-xs text-zinc-500 truncate">{n.content?.text || (n.content?.sketch ? 'Scribble' : '')}</div>

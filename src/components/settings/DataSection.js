@@ -33,7 +33,7 @@ export default function DataSection({ user }) {
 
   return (
     <Section id="data" icon={Database} color="var(--warning)" title="Data">
-      <Row label="Export" hint="Tasks, goals, notes, budget and business in one file">
+      <Row label="Export" hint="Goals, notes, budget, business and your old tasks in one file">
         <button type="button" className="btn btn-secondary btn-sm" onClick={download} disabled={!user}>Download JSON</button>
       </Row>
       {msg && <p className="set-hint" role="status">{msg}</p>}
