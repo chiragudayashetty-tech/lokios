@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Plus, Trash2, ChevronDown, Pencil, Check } from 'lucide-react'
-import AppShell from '@/components/layout/AppShell'
 import BudgetModeSwitch from '@/components/budget/BudgetModeSwitch'
 import SubscriptionsPanel from '@/components/budget/SubscriptionsPanel'
 import SavingsPanel from '@/components/budget/SavingsPanel'
@@ -138,7 +137,7 @@ export default function BudgetPage() {
   const over = summary.remaining < 0
 
   return (
-    <AppShell>
+    <>
       <div className="page-container" style={{ maxWidth: 660 }}>
         <BudgetModeSwitch />
 
@@ -283,6 +282,6 @@ export default function BudgetPage() {
           </Accordion>
         </div>
       </div>
-    </AppShell>
+    </>
   )
 }

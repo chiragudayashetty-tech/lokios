@@ -29,13 +29,7 @@ const nextConfig = {
     ],
   },
   async redirects() {
-    return [
-      {
-        source: '/habits',
-        destination: '/today',
-        permanent: true,
-      },
-    ]
+    return ['/habits', '/today', '/dashboard', '/xp'].map((source) => ({ source, destination: '/tasks', permanent: false }))
   },
 };
 

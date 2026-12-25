@@ -122,7 +122,6 @@ export function haptic(pattern = 12) {
 
 export const hapticTap = () => haptic(8)
 export const hapticSuccess = () => haptic([12, 24, 18])
-export const hapticWarning = () => haptic([24, 30, 24])
 
 let lastLocalBurst = 0
 

@@ -5,69 +5,21 @@
 import { createClient } from '@/lib/supabase/client'
 
 export const DEFAULT_SETTINGS = {
-  streakThreshold: 0.9,      // share of scheduled habits for a streak day
-  penaltyCap: 2,             // max penalty multiplier for repeated misses
-  autofailDays: 7,           // how many days back missed habits are auto-failed
-  perfectDayXp: 50,          // bonus for completing every scheduled habit
-  dailyBudget: 1000,         // ₹ daily allowance
-  monthlyBills: 10000,       // ₹ monthly bills & subscriptions limit
-  seasonStart: '2026-10-01', // Winter Arc season pass start
-  reminderEnabled: false,    // evening "habits left" notification
-  reminderTime: '21:00',
-  sundayRecap: true,         // weekly scorecard popup on first open each Sunday
-  // Round 2
-  defaultHabitXp: 25,        // XP for new habits
-  defaultTimeOfDay: 'anytime', // morning | afternoon | evening | anytime
-  weekStart: 1,              // 1 = Monday, 0 = Sunday
-  timeFormat: '24h',         // '12h' | '24h'
-  dayBoundary: '00:00',      // a day ends at this time (night owls: '03:00')
+  dailyBudget: 1000,    // ₹ daily allowance
+  monthlyBills: 10000,  // ₹ monthly bills & subscriptions limit
   currency: '₹',
-  habitReminders: {},        // { [habitId]: 'HH:MM' }
-  streakNudge: false,        // "streak at risk" nudge
-  streakNudgeTime: '22:00',
-  theme: { season: 'auto', accent: 'level', snow: true, motion: 'auto', density: 'comfortable' },
-  screenCaps: { social: 60, video: 60, games: 30, doom: 60 }, // daily caps in minutes (#44)
-  extendedDay: '',           // Today → Extend day: this date stays open until 04:00 next morning
-  vacationDays: [],          // claimed vacation dates (earned: 1 per 3 levels, max 5 banked)
 }
 
 const KEY = 'lokios_settings'
 const listeners = new Set()
 
-/**
- * Merge stored values over the defaults, dropping anything null or of the wrong
- * type (old or hand-edited settings must never replace a default with junk).
- * Nested objects (theme) are merged key by key; free-form maps (habitReminders,
- * screenCaps) only need to be plain objects.
- */
+/** Defaults filled in for anything missing or of the wrong type. Other stored keys are kept, never erased. */
 function normalizeSettings(raw) {
-  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
-  const out = { ...DEFAULT_SETTINGS }
-  const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v)
+  const out = raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...raw } : {}
   for (const [k, def] of Object.entries(DEFAULT_SETTINGS)) {
-    let v = src[k]
-    if (v == null) continue
-    if (typeof def === 'number' && typeof v === 'string' && v.trim() !== '' && !Number.isNaN(Number(v))) v = Number(v)
-    if (typeof def === 'number' && (typeof v !== 'number' || !Number.isFinite(v))) continue
-    if (typeof def === 'boolean' && typeof v !== 'boolean') continue
-    if (typeof def === 'string' && typeof v !== 'string') continue
-    if (Array.isArray(def)) {
-      if (!Array.isArray(v)) continue
-      v = v.filter((x) => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x))
-    } else if (isObj(def)) {
-      if (!isObj(v)) continue
-      v = k === 'theme' ? normalizeTheme(v) : v
-    }
-    out[k] = v
+    const v = typeof def === 'number' && String(out[k] ?? '').trim() !== '' ? Number(out[k]) : out[k]
+    out[k] = typeof v === typeof def && (typeof v !== 'number' || Number.isFinite(v)) ? v : def
   }
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(out.dayBoundary)) out.dayBoundary = DEFAULT_SETTINGS.dayBoundary
-  if (out.weekStart !== 0 && out.weekStart !== 1) out.weekStart = DEFAULT_SETTINGS.weekStart
-  return out
-}
-
-function normalizeTheme(t) {
-  const out = { ...DEFAULT_SETTINGS.theme }
-  for (const [k, def] of Object.entries(DEFAULT_SETTINGS.theme)) if (t[k] != null && typeof t[k] === typeof def) out[k] = t[k]
   return out
 }
 

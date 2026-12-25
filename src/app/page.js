@@ -7,7 +7,7 @@ export default async function Home() {
   const { data: { user } } = await supabase.auth.getUser()
   
   if (user) {
-    redirect('/today')
+    redirect('/tasks')
   }
 
   // If server cookies don't contain the user (common on mobile browsers / PWAs where session is in localStorage),

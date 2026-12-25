@@ -1,8 +1,8 @@
 {
   "name": "LokiOS",
   "short_name": "LokiOS",
-  "description": "Minimal operating system for focus, habits, and daily momentum.",
-  "start_url": "/today",
+  "description": "Minimal operating system for tasks, goals, notes and money.",
+  "start_url": "/tasks",
   "display": "standalone",
   "background_color": "#07070a",
   "theme_color": "#07070a",

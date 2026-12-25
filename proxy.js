@@ -44,7 +44,7 @@ export async function proxy(request) {
 
   if (user && pathname === '/login') {
     const url = request.nextUrl.clone()
-    url.pathname = '/dashboard'
+    url.pathname = '/tasks'
     return NextResponse.redirect(url)
   }
 

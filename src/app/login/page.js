@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Shield, Mail, Lock, ArrowRight, Loader2 } from 'lucide-react'
 import { motion } from 'framer-motion'
-import TypewriterText from '@/components/ui/TypewriterText'
 
 const AUTH_PILLARS = [
   { value: '1', label: 'Private console' },
@@ -26,7 +25,7 @@ export default function Login() {
     try {
       const cached = localStorage.getItem('lokios_cached_user')
       if (cached) {
-        router.replace('/today')
+        router.replace('/tasks')
         return
       }
     } catch (e) {}
@@ -41,7 +40,7 @@ export default function Login() {
     const checkUser = async () => {
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
-      if (user) router.replace('/today')
+      if (user) router.replace('/tasks')
     }
     checkUser()
   }, [router])
@@ -56,7 +55,7 @@ export default function Login() {
       if (isLogin) {
         const { error } = await supabase.auth.signInWithPassword({ email, password })
         if (error) throw error
-        router.push('/today')
+        router.push('/tasks')
       } else {
         const { error } = await supabase.auth.signUp({
           email,
@@ -66,7 +65,7 @@ export default function Login() {
         if (error) throw error
         // Auto sign-in logic depends on Supabase email confirmation settings
         // Currently the user has auto-confirm enabled, so they should be logged in
-        router.push('/today')
+        router.push('/tasks')
       }
     } catch (err) {
       setError(err.message)
@@ -134,11 +133,7 @@ export default function Login() {
             <div>
               <p className="auth-kicker">Secure entry</p>
               <h2 className="auth-card-title">Access the console</h2>
-              <TypewriterText
-                text="Initializing command center..."
-                speed={42}
-                className="auth-subtitle"
-              />
+              <p className="auth-subtitle">Tasks, goals, notes and money.</p>
             </div>
           </div>
 

@@ -14,7 +14,7 @@ const jakarta = Plus_Jakarta_Sans({ subsets: ['latin'], weight: ['500', '600', '
 
 export const metadata = {
   title: 'LokiOS',
-  description: 'A minimal operating system for focus, execution, and discipline.',
+  description: 'Tasks, goals, notes and money.',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
@@ -38,19 +38,15 @@ export const viewport = {
 
 import { OSProvider } from '@/lib/context/OSContext'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
-import { PersistentShell } from '@/components/layout/AppShell'
-import Script from 'next/script'
-import { ACTIVE_SEASON } from '@/lib/theme/levelTheme'
-import { THEME_BOOT_SCRIPT } from '@/lib/theme/userTheme'
+import AppShell from '@/components/layout/AppShell'
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className={`${inter.variable} ${jakarta.variable}`} data-season={ACTIVE_SEASON || undefined} suppressHydrationWarning>
+    <html lang="en" className={`${inter.variable} ${jakarta.variable}`} data-season="winter" suppressHydrationWarning>
       <body>
-        <Script id="theme-boot" strategy="beforeInteractive">{THEME_BOOT_SCRIPT}</Script>
         <ErrorBoundary>
           <OSProvider>
-            <PersistentShell>{children}</PersistentShell>
+            <AppShell>{children}</AppShell>
           </OSProvider>
         </ErrorBoundary>
       </body>

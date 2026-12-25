@@ -3,7 +3,7 @@
 import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import WinterLoader from '@/components/ui/WinterLoader'
+import Loading from '@/app/loading'
 
 export default function AuthRedirectGate() {
   const router = useRouter()
@@ -17,7 +17,7 @@ export default function AuthRedirectGate() {
     } catch (e) {}
 
     if (cachedUser) {
-      router.replace('/today')
+      router.replace('/tasks')
       return
     }
 
@@ -28,7 +28,7 @@ export default function AuthRedirectGate() {
         try {
           localStorage.setItem('lokios_cached_user', JSON.stringify(session.user))
         } catch (e) {}
-        router.replace('/today')
+        router.replace('/tasks')
       } else {
         router.replace('/login')
       }
@@ -37,5 +37,5 @@ export default function AuthRedirectGate() {
     })
   }, [router])
 
-  return <WinterLoader label="Waking up your console" fullscreen />
+  return <Loading />
 }

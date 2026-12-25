@@ -8,19 +8,6 @@ import { setServerSettings } from '@/lib/settings'
 // Dates in the app's XP code are local dates; Vercel runs in UTC.
 process.env.TZ = process.env.LOKIOS_TIMEZONE || 'Asia/Kolkata'
 
-// A few game helpers remember "already shown" flags in localStorage; give them memory.
-if (typeof globalThis.localStorage === 'undefined') {
-  const mem = new Map()
-  globalThis.localStorage = {
-    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
-    setItem: (k, v) => { mem.set(k, String(v)) },
-    removeItem: (k) => { mem.delete(k) },
-    clear: () => mem.clear(),
-    key: (i) => [...mem.keys()][i] ?? null,
-    get length() { return mem.size },
-  }
-}
-
 const url = () => process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
 const anonKey = () => process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 
