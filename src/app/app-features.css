@@ -55,3 +55,9 @@
 .record-label { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #86c5a9; }
 .record-value { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .record-sub { font-size: 12px; color: #838c87; }
+
+/* Budget: a glowing hero card so the money page has a clear identity */
+.budget-hero { position: relative; overflow: hidden; border-radius: 24px; border: 1px solid rgba(134,197,169,.3); background: radial-gradient(120% 90% at 0% 0%, rgba(134,197,169,.28), transparent 60%), radial-gradient(90% 80% at 100% 100%, rgba(230,154,91,.22), transparent 60%), #111a17; box-shadow: 0 18px 40px rgba(0,0,0,.4), inset 0 1px rgba(255,255,255,.08); }
+.budget-hero::after { content: ""; position: absolute; top: -40px; right: -40px; width: 120px; height: 120px; border-radius: 50%; background: rgba(134,197,169,.18); filter: blur(24px); pointer-events: none; }
+.budget-hero .text-3xl { font-size: 40px; background: linear-gradient(180deg, #ffffff, #a9e4c8); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.budget-hero .opal-xp-track { height: 10px; }
