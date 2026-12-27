@@ -17,7 +17,7 @@ export default function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState(null)
+  const [error, setError] = useState(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('error') ? 'Authentication failed. Please try again.' : null))
   const router = useRouter()
 
   useEffect(() => {
@@ -29,12 +29,6 @@ export default function Login() {
         return
       }
     } catch (e) {}
-
-    // Check for auth error in URL
-    const params = new URLSearchParams(window.location.search)
-    if (params.get('error')) {
-      setError('Authentication failed. Please try again.')
-    }
 
     // Check if already logged in via Supabase
     const checkUser = async () => {
