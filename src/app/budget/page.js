@@ -1,296 +1,399 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import { Plus, Trash2, ChevronDown, Pencil, Check } from 'lucide-react'
-import BudgetModeSwitch from '@/components/budget/BudgetModeSwitch'
-import SubscriptionsPanel from '@/components/budget/SubscriptionsPanel'
-import SavingsPanel from '@/components/budget/SavingsPanel'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { Search, Palette, ChevronRight, ArrowUpRight, Sparkles, CalendarClock } from 'lucide-react'
 import { useOSSlice } from '@/lib/context/OSContext'
-import { getLocalDateStr } from '@/lib/utils/dates'
-import { hapticSuccess, hapticTap } from '@/lib/utils/celebrate'
-import {
-  BUDGET_CATEGORIES,
-  getCategoryById,
-  isExcludedFromDaily,
-  fetchBudgetLogs,
-  addBudgetExpense,
-  deleteBudgetExpense,
-  getLocalDailyBudget,
-} from '@/lib/utils/budget'
-import Tap from '@/components/ui/Tap'
-import { saveSettings } from '@/lib/settings'
 import { useSettings } from '@/lib/hooks/useSettings'
+import { getLocalDateStr } from '@/lib/utils/dates'
+import { formatMoney } from '@/lib/utils/money'
+import { fetchBudgetLogs, getCategoryById, isExcludedFromDaily } from '@/lib/utils/budget'
+import { fetchBusinessExpenses } from '@/lib/utils/businessExpenses'
+import { fetchMoneyExtras, formatPaymentMode } from '@/lib/utils/accounts'
+import { buildWeekRings, buildMonthlyPace, buildCategoryBreakdown, generateInsights, isIncome, isTransfer, cleanDesc } from '@/lib/utils/moneyAnalytics'
+import { createClient } from '@/lib/supabase/client'
+import BudgetModeSwitch from '@/components/budget/BudgetModeSwitch'
+import CustomizeDrawer from '@/components/budget/CustomizeDrawer'
+import EditExpenseSheet from '@/components/budget/EditExpenseSheet'
+import CategoryIcon from '@/components/budget/CategoryIcon'
 
-function Accordion({ id, openId, setOpenId, title, right, children }) {
-  const isOpen = openId === id
+function DayRing({ ring, selected, onClick }) {
+  const r = 17
+  const circ = 2 * Math.PI * r
+  const offset = circ * (1 - Math.max(0, Math.min(1, ring.pct)))
+  const stroke = ring.over ? '#f43f5e' : ring.pct > 0 ? 'var(--lm-accent)' : 'rgba(255,255,255,0.12)'
   return (
-    <div className="opal-3d-card overflow-hidden">
-      <button
-        type="button"
-        onClick={() => { hapticTap(); setOpenId(isOpen ? null : id) }}
-        className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left"
-      >
-        <span className="text-sm font-semibold text-[#f2ece4]">{title}</span>
-        <span className="flex items-center gap-2">
-          {right && <span className="text-xs font-mono text-[#838c87]">{right}</span>}
-          <ChevronDown size={15} className={`text-[#838c87] transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-        </span>
-      </button>
-      <AnimatePresence initial={false}>
-        {isOpen && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="overflow-hidden border-t border-white/[0.06]"
-          >
-            <div className="p-4">{children}</div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+    <button
+      type="button"
+      onClick={onClick}
+      className={`lm-ring-btn ${selected ? 'is-selected' : ''} ${ring.isToday ? 'is-today' : ''}`}
+      aria-label={`${ring.date}: ${formatMoney(ring.spent)}`}
+    >
+      <span className="lm-ring-letter text-[11px] font-semibold opacity-75">{ring.letter}</span>
+      <span className="relative w-10 h-10 grid place-items-center">
+        <svg width="40" height="40" viewBox="0 0 42 42" className="-rotate-90">
+          <circle cx="21" cy="21" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="3" />
+          <circle cx="21" cy="21" r={r} fill="none" stroke={stroke} strokeWidth="3" strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={offset} />
+        </svg>
+        <span className="absolute text-[11px] font-bold num">{ring.dayNum}</span>
+      </span>
+    </button>
   )
 }
 
 export default function BudgetPage() {
   const { user } = useOSSlice('auth')
+  const settings = useSettings()
   const today = getLocalDateStr()
   const thisMonth = today.slice(0, 7)
-  const { monthlyBills, dailyBudget } = useSettings()
-  const [error, setError] = useState('')
 
   const [logs, setLogs] = useState([])
-  const [dailyLimit, setDailyLimit] = useState(500)
-  const [editingLimit, setEditingLimit] = useState(false)
-  const [limitDraft, setLimitDraft] = useState('500')
-  const [openId, setOpenId] = useState(null)
+  const [bizLogs, setBizLogs] = useState([])
+  const [subs, setSubs] = useState([])
+  const [accounts, setAccounts] = useState([])
+  const [customCats, setCustomCats] = useState([])
+  const [catBudgets, setCatBudgets] = useState([])
+  const [loading, setLoading] = useState(true)
 
-  const [amount, setAmount] = useState('')
-  const [category, setCategory] = useState(BUDGET_CATEGORIES[0]?.id || 'food')
-  const [note, setNote] = useState('')
-  const [saving, setSaving] = useState(false)
+  const [selectedDate, setSelectedDate] = useState(today)
+  const [feedFilter, setFeedFilter] = useState('all') // all | spent | received | bills
+  const [customizeOpen, setCustomizeOpen] = useState(false)
+  const [editingRow, setEditingRow] = useState(null)
+
+  const loadAll = useCallback(async () => {
+    if (!user?.id) return
+    try {
+      const [bLogs, bizRes, ex, subRes] = await Promise.all([
+        fetchBudgetLogs(user.id),
+        fetchBusinessExpenses(user.id),
+        fetchMoneyExtras(user.id),
+        createClient().from('subscriptions').select('*').eq('user_id', user.id).order('next_charge_date', { ascending: true }),
+      ])
+      setLogs(bLogs || [])
+      setBizLogs(bizRes?.rows || [])
+      setAccounts(ex.accounts || [])
+      setCustomCats(ex.customCats || [])
+      setCatBudgets(ex.catBudgets || [])
+      setSubs(subRes?.data || [])
+    } finally {
+      setLoading(false)
+    }
+  }, [user])
 
   useEffect(() => {
     if (!user?.id) return
-    const lim = getLocalDailyBudget(user.id)
-    setDailyLimit(lim)
-    setLimitDraft(String(lim))
-    fetchBudgetLogs(user.id).then((rows) => setLogs(rows || [])).catch(() => {})
-  }, [user?.id, dailyBudget])
+    let active = true
+    Promise.all([
+      fetchBudgetLogs(user.id),
+      fetchBusinessExpenses(user.id),
+      fetchMoneyExtras(user.id),
+      createClient().from('subscriptions').select('*').eq('user_id', user.id).order('next_charge_date', { ascending: true }),
+    ]).then(([bLogs, bizRes, ex, subRes]) => {
+      if (!active) return
+      setLogs(bLogs || [])
+      setBizLogs(bizRes?.rows || [])
+      setAccounts(ex.accounts || [])
+      setCustomCats(ex.customCats || [])
+      setCatBudgets(ex.catBudgets || [])
+      setSubs(subRes?.data || [])
+      setLoading(false)
+    }).catch(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [user])
+  useEffect(() => {
+    const h = () => loadAll()
+    window.addEventListener('lokios:money-changed', h)
+    return () => window.removeEventListener('lokios:money-changed', h)
+  }, [loadAll])
 
-  const summary = useMemo(() => {
-    const todayRows = logs.filter((l) => l.date === today && !isExcludedFromDaily(l))
-    const monthRows = logs.filter((l) => String(l.date || '').slice(0, 7) === thisMonth)
-    const todaySpend = todayRows.reduce((s, l) => s + (parseFloat(l.amount) || 0), 0)
-    const monthSpend = monthRows.reduce((s, l) => s + (parseFloat(l.amount) || 0), 0)
-    const remaining = dailyLimit - todaySpend
-    const pct = dailyLimit > 0 ? Math.min(100, Math.round((todaySpend / dailyLimit) * 100)) : 0
+  const widgets = settings.dashboardWidgets || {}
+  const dailyLimit = Number(settings.dailyBudget) || 1000
+  const monthlyBudget = Number(settings.monthlyBudget) || 30000
 
-    const byCat = {}
-    for (const r of monthRows) {
-      const cid = r.category || 'other'
-      byCat[cid] = (byCat[cid] || 0) + (parseFloat(r.amount) || 0)
-    }
-    const categories = Object.entries(byCat).sort((a, b) => b[1] - a[1])
-    return { todaySpend, monthSpend, remaining, pct, monthRows, categories }
-  }, [logs, today, thisMonth, dailyLimit])
+  const weekRings = useMemo(() => buildWeekRings(logs, dailyLimit, today), [logs, dailyLimit, today])
+  const pace = useMemo(() => buildMonthlyPace(logs, monthlyBudget, thisMonth, today), [logs, monthlyBudget, thisMonth, today])
+  const catData = useMemo(() => buildCategoryBreakdown(logs, thisMonth, customCats, catBudgets), [logs, thisMonth, customCats, catBudgets])
+  const insights = useMemo(() => generateInsights({ logs, bizLogs, subs, accounts, settings, today }), [logs, bizLogs, subs, accounts, settings, today])
 
-  const handleAdd = async (e) => {
-    e.preventDefault()
-    const num = parseFloat(amount)
-    if (!user?.id || !num || num <= 0 || saving) return
-    setSaving(true)
-    try {
-      const cat = getCategoryById(category)
-      const res = await addBudgetExpense(user.id, {
-        amount: num,
-        category,
-        description: note.trim(),
-        date: today,
-        exclude_from_daily: !!cat?.defaultExcludeDaily,
-      })
-      if (res && !res.error) {
-        hapticSuccess()
-        setAmount('')
-        setNote('')
-        const fresh = await fetchBudgetLogs(user.id)
-        setLogs(fresh || [])
-      }
-    } finally {
-      setSaving(false)
-    }
-  }
+  const selectedDayRows = useMemo(() => {
+    return logs.filter((r) => {
+      if (r.date !== selectedDate) return false
+      if (feedFilter === 'spent') return !isIncome(r) && !isTransfer(r)
+      if (feedFilter === 'received') return isIncome(r)
+      if (feedFilter === 'bills') return r.category === 'subscriptions' || r.category === 'utilities' || isExcludedFromDaily(r)
+      return true
+    })
+  }, [logs, selectedDate, feedFilter])
 
-  const handleDelete = async (id) => {
-    if (!user?.id) return
-    const { error: e } = await deleteBudgetExpense(user.id, id)
-    setError(e ? `Not deleted: ${e.message}` : '')
-    if (e) return
-    setLogs((prev) => prev.filter((l) => l.id !== id))
-    hapticTap()
-  }
+  const selectedDaySpend = useMemo(() => {
+    return logs
+      .filter((r) => r.date === selectedDate && !isIncome(r) && !isTransfer(r) && !isExcludedFromDaily(r))
+      .reduce((s, r) => s + (Number(r.amount) || 0), 0)
+  }, [logs, selectedDate])
 
-  const saveLimit = () => {
-    const val = Math.max(50, Math.round(parseFloat(limitDraft) || 1000))
-    setDailyLimit(val)
-    saveSettings({ dailyBudget: val }, user?.id)
-    setEditingLimit(false)
-    hapticTap()
-  }
+  const recentFallback = useMemo(() => {
+    return logs.filter((r) => {
+      if (feedFilter === 'spent') return !isIncome(r) && !isTransfer(r)
+      if (feedFilter === 'received') return isIncome(r)
+      if (feedFilter === 'bills') return r.category === 'subscriptions' || r.category === 'utilities' || isExcludedFromDaily(r)
+      return true
+    }).slice(0, 6)
+  }, [logs, feedFilter])
 
-  const over = summary.remaining < 0
+  const upcomingBills = useMemo(() => {
+    return subs.filter((s) => s.active && s.next_charge_date).slice(0, 4)
+  }, [subs])
+
+  const bizMonthTotal = useMemo(() => {
+    return bizLogs.filter((r) => String(r.date || '').startsWith(thisMonth)).reduce((s, r) => s + (Number(r.amount) || 0), 0)
+  }, [bizLogs, thisMonth])
+
+  const prettyDate = new Date(`${selectedDate}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })
+  const monthName = new Date(`${thisMonth}-15T12:00:00`).toLocaleDateString('en-IN', { month: 'long' })
+  const lastDayNum = new Date(Number(thisMonth.slice(0, 4)), Number(thisMonth.slice(5, 7)), 0).getDate()
 
   return (
-    <>
-      <div className="page-container" style={{ maxWidth: 660 }}>
-        <BudgetModeSwitch />
+    <div className="page-container space-y-5">
+      {/* Top Bar */}
+      <header className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-medium text-zinc-400">{prettyDate}</p>
+          <div className="mt-1"><BudgetModeSwitch /></div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Link href="/history" className="w-10 h-10 rounded-full bg-white/[0.06] border border-white/[0.08] grid place-items-center text-zinc-200 hover:bg-white/[0.1]" aria-label="Search history">
+            <Search size={17} />
+          </Link>
+          <button type="button" onClick={() => setCustomizeOpen(true)} className="w-10 h-10 rounded-full bg-white/[0.06] border border-white/[0.08] grid place-items-center text-zinc-200 hover:bg-white/[0.1] cursor-pointer" aria-label="Customize dashboard">
+            <Palette size={17} />
+          </button>
+          <Link href="/settings" className="w-10 h-10 rounded-full grid place-items-center text-xs font-extrabold text-black shrink-0" style={{ background: 'var(--lm-accent)' }} aria-label="Settings">
+            {(user?.email || 'L')[0].toUpperCase()}
+          </Link>
+        </div>
+      </header>
 
-        {/* Compact Hero Summary */}
-        <section className="budget-hero p-5 mb-4 space-y-3">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#86c5a9]">Today&apos;s Spend</div>
-              <div className="flex items-baseline gap-2 mt-0.5">
-                <span className="text-3xl font-bold text-[#f2ece4] tabular-nums">₹{Math.round(summary.todaySpend)}</span>
-                {editingLimit ? (
-                  <span className="inline-flex items-center gap-1">
-                    <input
-                      type="number"
-                      value={limitDraft}
-                      onChange={(e) => setLimitDraft(e.target.value)}
-                      className="w-20 rounded-lg bg-black/40 border border-[#86c5a9]/50 px-2 py-0.5 text-xs text-white font-mono"
-                    />
-                    <button type="button" onClick={saveLimit} className="text-[#86c5a9]" aria-label="Save limit">
-                      <Check size={14} />
-                    </button>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setEditingLimit(true)}
-                    className="inline-flex items-center gap-1 text-xs text-[#838c87] hover:text-[#f2ece4]"
-                  >
-                    / ₹{dailyLimit} <Pencil size={11} />
-                  </button>
-                )}
-              </div>
-            </div>
-            <div className="text-right">
-              <div className="text-[11px] text-[#838c87]">Month total</div>
-              <div className="text-lg font-mono font-bold text-[#f2ece4] tabular-nums">₹{Math.round(summary.monthSpend)}</div>
-            </div>
-          </div>
+      {/* 7-day circular spend rings */}
+      {widgets.weekRings !== false && (
+        <section className="lm-ring-strip" aria-label="Last 7 days spending">
+          {weekRings.map((ring) => (
+            <DayRing key={ring.date} ring={ring} selected={selectedDate === ring.date} onClick={() => setSelectedDate(ring.date)} />
+          ))}
+        </section>
+      )}
 
-          <div className="opal-xp-track">
-            <div
-              className={`opal-xp-fill ${over ? 'opal-xp-fill-orange' : ''}`}
-              style={{ width: `${Math.max(2, summary.pct)}%` }}
-            />
-          </div>
-          <div className="flex justify-between text-[11px] font-mono">
-            <span className={over ? 'text-[#e69a5b]' : 'text-[#86c5a9]'}>
-              {over ? `₹${Math.abs(Math.round(summary.remaining))} over limit` : `₹${Math.round(summary.remaining)} left today`}
+      {/* Hero Spending Card (AboutMoney OLED Style) */}
+      <section className="lm-card lm-card-accent space-y-4">
+        <div>
+          <p className="lm-hero-label">{selectedDate === today ? 'You spent today' : `Spent on ${selectedDate}`}</p>
+          <div className="flex items-baseline gap-3 mt-1 flex-wrap">
+            <h1 className="lm-hero-amount">{formatMoney(selectedDaySpend)}.</h1>
+            <span className="text-xs font-semibold" style={{ color: selectedDaySpend > dailyLimit ? '#fb7185' : 'var(--lm-accent-soft)' }}>
+              {selectedDaySpend > dailyLimit
+                ? `${formatMoney(selectedDaySpend - dailyLimit)} over daily limit`
+                : `${formatMoney(dailyLimit - selectedDaySpend)} left of ${formatMoney(dailyLimit)}`}
             </span>
-            <span className="text-[#838c87]">{summary.pct}%</span>
+          </div>
+        </div>
+
+        {widgets.paceBar !== false && (
+          <div className="space-y-2 pt-1">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-zinc-300 font-semibold">{monthName}</span>
+              <span className="num text-zinc-200 font-semibold">{formatMoney(pace.spentTotal)} <span className="text-zinc-500">of {formatMoney(monthlyBudget)}</span></span>
+            </div>
+            <div className="lm-track">
+              <div
+                className={`lm-fill ${pace.pctUsed >= 100 ? 'lm-fill-danger' : pace.pctUsed >= 82 ? 'lm-fill-warn' : ''}`}
+                style={{ width: `${Math.max(2, pace.pctUsed)}%` }}
+              />
+            </div>
+            <div className="flex flex-col gap-0.5 text-xs">
+              <span style={{ color: pace.overBudget ? '#fb7185' : 'var(--lm-accent-soft)' }}>
+                {pace.overBudget
+                  ? `${formatMoney(Math.abs(pace.remainingBudget))} over your ${monthName} budget.`
+                  : `${formatMoney(pace.safePerDay)} a day keeps you under ${formatMoney(monthlyBudget)} till ${lastDayNum} ${monthName.slice(0, 3)}.`}
+              </span>
+              {pace.incomeTotal > 0 && (
+                <span className="text-emerald-400/90 font-medium">{formatMoney(pace.incomeTotal)} came in this month.</span>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Natural-language inline trigger */}
+      <button
+        type="button"
+        onClick={() => window.dispatchEvent(new CustomEvent('lokios:quickadd'))}
+        className="w-full lm-card lm-card-interactive flex items-center justify-between gap-3 py-3 px-4 cursor-pointer text-left"
+      >
+        <div className="flex items-center gap-2.5 text-sm text-zinc-400 min-w-0">
+          <Sparkles size={16} style={{ color: 'var(--lm-accent-soft)' }} className="shrink-0" />
+          <span className="truncate">Type like a text: &ldquo;Coffee 250 gpay&rdquo; or scan receipt…</span>
+        </div>
+        <span className="lm-badge lm-badge-accent shrink-0">⌘K</span>
+      </button>
+
+      {/* Smart Weekly Insights */}
+      {widgets.insights !== false && insights.length > 0 && (
+        <section className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-400">This week</h2>
+            <Link href="/insights" className="text-xs font-semibold flex items-center gap-0.5" style={{ color: 'var(--lm-accent-soft)' }}>
+              Insights <ChevronRight size={13} />
+            </Link>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-2">
+            {insights.map((ins) => (
+              <Link key={ins.id} href={ins.href} className="lm-insight-card">
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-white truncate">{ins.title}</div>
+                  <div className="text-[11px] text-zinc-400 mt-0.5 truncate">{ins.sub}</div>
+                </div>
+                <span className={`lm-badge shrink-0 ${ins.tone === 'warn' ? 'lm-badge-warn' : ins.tone === 'good' ? 'lm-badge-accent' : ''}`}>
+                  {ins.action}
+                </span>
+              </Link>
+            ))}
           </div>
         </section>
+      )}
 
-        {/* Fast Quick Add */}
-        <form onSubmit={handleAdd} className="opal-3d-card p-3.5 mb-4 space-y-2.5">
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              type="number"
-              inputMode="decimal"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="Amount (₹)"
-              className="rounded-xl bg-[#0d1112] border border-white/[0.1] px-3 py-2.5 text-sm text-[#f2ece4] font-mono placeholder:text-[#838c87] focus:outline-none focus:border-[#86c5a9]/60"
-            />
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="rounded-xl bg-[#0d1112] border border-white/[0.1] px-3 py-2.5 text-sm text-[#f2ece4] focus:outline-none focus:border-[#86c5a9]/60"
-            >
-              {BUDGET_CATEGORIES.map((c) => (
-                <option key={c.id} value={c.id}>{c.shortLabel}</option>
-              ))}
-            </select>
+      {/* Accounts Strip */}
+      {widgets.accountsStrip !== false && accounts.length > 0 && (
+        <section className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-400">Accounts & UPI</h2>
+            <Link href="/accounts" className="text-xs text-zinc-400 hover:text-white flex items-center gap-0.5">Manage <ChevronRight size={13} /></Link>
           </div>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Quick note (optional)"
-              className="flex-1 rounded-xl bg-[#0d1112] border border-white/[0.1] px-3 py-2.5 text-sm text-[#f2ece4] placeholder:text-[#838c87] focus:outline-none focus:border-[#86c5a9]/60"
-            />
-            <Tap disabled={!amount || saving} className="opal-3d-btn shrink-0" onTap={(e) => e.target.form.requestSubmit()}>
-              <Plus size={15} /> Add
-            </Tap>
-            <button type="submit" hidden />
+          <div className="lm-scroll-x">
+            {accounts.map((a) => (
+              <Link key={a.id} href="/accounts" className="lm-card shrink-0 py-3 px-4 min-w-[150px] hover:border-white/20 no-underline">
+                <div className="text-[11px] text-zinc-400 flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full" style={{ background: a.color || 'var(--lm-accent)' }} />
+                  <span className="truncate">{a.name}</span>
+                </div>
+                <div className="text-sm font-bold text-white num mt-1">{formatMoney(a.balance)}</div>
+                <div className="text-[10px] text-zinc-500 uppercase mt-0.5">{a.type.replace('_', ' ')}{a.last4 ? ` · •${a.last4}` : ''}</div>
+              </Link>
+            ))}
           </div>
-        </form>
+        </section>
+      )}
 
-        {error && <p role="alert" className="text-rose-400 text-sm mb-3">{error}</p>}
+      {/* Filtered Activity Timeline */}
+      <section className="lm-card space-y-3">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="lm-seg">
+            {[['all', 'All'], ['spent', 'Spent'], ['received', 'Received'], ['bills', 'Bills']].map(([id, label]) => (
+              <button key={id} type="button" onClick={() => setFeedFilter(id)} className={`lm-seg-btn ${feedFilter === id ? 'is-active' : ''}`} style={{ padding: '5px 12px', fontSize: '0.74rem' }}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <Link href="/history" className="text-xs font-semibold flex items-center gap-1" style={{ color: 'var(--lm-accent-soft)' }}>
+            Full history & filters <ArrowUpRight size={13} />
+          </Link>
+        </div>
 
-        {/* Short Collapsible Dropdowns */}
-        <div className="space-y-2.5">
-          <Accordion id="recent" openId={openId} setOpenId={setOpenId} title="Recent expenses" right={summary.monthRows.length}>
-            {summary.monthRows.length === 0 ? (
-              <div className="text-xs text-[#838c87]">No expenses logged this month.</div>
-            ) : (
-              <div className="divide-y divide-white/[0.06]">
-                {summary.monthRows.slice(0, 12).map((row) => (
-                  <div key={row.id} className="py-2 flex items-center justify-between gap-2 text-xs">
-                    <div className="min-w-0">
-                      <div className="text-[#f2ece4] font-medium truncate">{String(row.description || '').replace(/\s*\[[^\]]*\]/g, '') || getCategoryById(row.category)?.shortLabel || 'Expense'}</div>
-                      <div className="text-[10px] text-[#838c87]">{row.date} · {getCategoryById(row.category)?.shortLabel || row.category}</div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="font-mono font-bold text-[#f2ece4]">₹{Math.round(parseFloat(row.amount) || 0)}</span>
-                      <button type="button" onClick={() => handleDelete(row.id)} className="text-[#838c87] hover:text-[#e07a7a]" aria-label="Delete expense">
-                        <Trash2 size={13} />
-                      </button>
+        {loading ? (
+          <div className="py-6 text-center text-xs text-zinc-500">Loading your transactions…</div>
+        ) : (
+          <div className="divide-y divide-white/[0.06]">
+            {(selectedDayRows.length > 0 ? selectedDayRows : recentFallback).map((row) => {
+              const cat = getCategoryById(row.category, customCats)
+              const inc = isIncome(row)
+              return (
+                <button key={row.id} type="button" onClick={() => setEditingRow(row)} className="lm-tx-row">
+                  <div className="lm-tx-icon" style={{ background: cat.bgColor || 'rgba(255,255,255,0.08)' }}>
+                    <CategoryIcon name={cat.icon} size={16} color={cat.color} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-semibold text-white truncate">{cleanDesc(row) || cat.shortLabel}</div>
+                    <div className="text-[11px] text-zinc-400 flex items-center gap-1.5 mt-0.5 flex-wrap">
+                      <span>{cat.shortLabel}</span>
+                      <span>·</span>
+                      <span>{row.date}</span>
+                      {row.payment_mode && <span className="lm-badge">{formatPaymentMode(row.payment_mode)}</span>}
                     </div>
                   </div>
-                ))}
-              </div>
+                  <div className={`text-sm font-bold num shrink-0 ${inc ? 'text-emerald-400' : 'text-white'}`}>
+                    {inc ? '+' : ''}{formatMoney(row.amount)}
+                  </div>
+                </button>
+              )
+            })}
+            {selectedDayRows.length === 0 && logs.length > 0 && (
+              <div className="pt-2 text-[11px] text-zinc-500 text-center">No entries on {selectedDate} — showing latest transactions.</div>
             )}
-          </Accordion>
-
-          <Accordion id="categories" openId={openId} setOpenId={setOpenId} title="By category" right={summary.categories.length}>
-            {summary.categories.length === 0 ? (
-              <div className="text-xs text-[#838c87]">No data yet.</div>
-            ) : (
-              <div className="space-y-2.5">
-                {summary.categories.map(([cid, total]) => {
-                  const pct = summary.monthSpend ? Math.round((total / summary.monthSpend) * 100) : 0
-                  return (
-                    <div key={cid} className="space-y-1">
-                      <div className="flex justify-between text-xs">
-                        <span className="text-[#f2ece4]">{getCategoryById(cid)?.shortLabel || cid}</span>
-                        <span className="font-mono text-[#b9beb9]">₹{Math.round(total)} ({pct}%)</span>
-                      </div>
-                      <div className="opal-xp-track">
-                        <div className="opal-xp-fill" style={{ width: `${Math.max(3, pct)}%` }} />
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
+            {logs.length === 0 && (
+              <div className="py-8 text-center text-xs text-zinc-500">No transactions yet. Tap + to add your first expense!</div>
             )}
-          </Accordion>
+          </div>
+        )}
+      </section>
 
-          <Accordion id="subs" openId={openId} setOpenId={setOpenId} title="Subscriptions & savings">
-            <div className="space-y-4">
-              <SubscriptionsPanel userId={user?.id} scope="personal" billsLimit={monthlyBills} />
-              <SavingsPanel userId={user?.id} />
-            </div>
-          </Accordion>
-        </div>
-      </div>
-    </>
+      {/* Top Category Bars */}
+      {widgets.categoryMini !== false && catData.rows.length > 0 && (
+        <section className="lm-card space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-white">Top categories · {monthName}</h2>
+            <Link href="/insights" className="text-xs text-zinc-400 hover:text-white flex items-center gap-0.5">All <ChevronRight size={13} /></Link>
+          </div>
+          <div className="space-y-2.5">
+            {catData.rows.slice(0, 5).map((c) => (
+              <Link key={c.id} href={`/history?category=${c.id}&month=${thisMonth}`} className="block space-y-1 no-underline">
+                <div className="flex justify-between text-xs">
+                  <span className="text-zinc-200 font-medium flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full" style={{ background: c.color }} />
+                    {c.label}
+                  </span>
+                  <span className="num text-zinc-300 font-semibold">{formatMoney(c.amount)} <span className="text-zinc-500">({c.sharePct}%)</span></span>
+                </div>
+                <div className="lm-track" style={{ height: 6 }}>
+                  <div className="lm-fill" style={{ width: `${Math.max(3, c.sharePct)}%`, background: c.color }} />
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Upcoming Bills */}
+      {widgets.upcomingBills !== false && upcomingBills.length > 0 && (
+        <section className="lm-card space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-white flex items-center gap-2"><CalendarClock size={15} style={{ color: 'var(--lm-accent-soft)' }} /> Upcoming bills & EMIs</h2>
+            <Link href="/accounts?tab=bills" className="text-xs text-zinc-400 hover:text-white flex items-center gap-0.5">Manage <ChevronRight size={13} /></Link>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-2">
+            {upcomingBills.map((s) => (
+              <div key={s.id} className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-white truncate">{s.name}</div>
+                  <div className="text-[11px] text-zinc-400">{s.next_charge_date} · {s.scope}</div>
+                </div>
+                <span className="text-xs font-bold num text-white shrink-0">{formatMoney(s.amount)}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Optional Business Snapshot */}
+      {widgets.businessMini && (
+        <Link href="/business" className="lm-card flex items-center justify-between no-underline">
+          <div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Business · {monthName}</div>
+            <div className="text-2xl font-extrabold num text-white mt-0.5">{formatMoney(bizMonthTotal)}</div>
+          </div>
+          <span className="lm-badge lm-badge-accent">Open ledger</span>
+        </Link>
+      )}
+
+      <CustomizeDrawer open={customizeOpen} onClose={() => setCustomizeOpen(false)} settings={settings} userId={user?.id} />
+      <EditExpenseSheet row={editingRow} open={!!editingRow} onClose={() => setEditingRow(null)} userId={user?.id} customCats={customCats} accounts={accounts} onChanged={loadAll} />
+    </div>
   )
 }

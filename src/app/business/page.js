@@ -72,7 +72,16 @@ export default function BusinessPage() {
     if (!res.error) setRows(res.rows)
   }
 
-  useEffect(() => { reload() }, [user?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!user?.id) return
+    let active = true
+    fetchBusinessExpenses(user.id).then((res) => {
+      if (!active) return
+      setError(res.error ? `Could not load: ${res.error.message}` : '')
+      if (!res.error) setRows(res.rows)
+    }).catch(() => {})
+    return () => { active = false }
+  }, [user])
 
   const summary = useMemo(() => monthSummary(rows, thisMonth), [rows, thisMonth])
 

@@ -7,14 +7,11 @@ import './app-features.css'
 import './round2.css'
 import './tailwind.css'
 import './iphone-opal.css'
-import { Inter, Plus_Jakarta_Sans } from 'next/font/google'
-
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' })
-const jakarta = Plus_Jakarta_Sans({ subsets: ['latin'], weight: ['500', '600', '700', '800'], variable: '--font-jakarta', display: 'swap' })
+import './money-os.css'
 
 export const metadata = {
-  title: 'LokiOS',
-  description: 'Goals, notes and money.',
+  title: 'LokiOS — Money, Goals & Expenses',
+  description: 'Personal finance command center: expenses, budgets, UPI capture, insights, goals, split bills, and India tax calculators.',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
@@ -28,7 +25,7 @@ export const metadata = {
 }
 
 export const viewport = {
-  themeColor: '#0d1112',
+  themeColor: '#000000',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
@@ -42,7 +39,15 @@ import AppShell from '@/components/layout/AppShell'
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className={`${inter.variable} ${jakarta.variable}`} data-season="winter" suppressHydrationWarning>
+    <html lang="en" data-accent="emerald" data-surface="oled" suppressHydrationWarning>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+          rel="stylesheet"
+        />
+      </head>
       <body>
         <ErrorBoundary>
           <OSProvider>

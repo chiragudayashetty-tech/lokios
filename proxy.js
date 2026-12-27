@@ -34,6 +34,7 @@ export async function proxy(request) {
     pathname.startsWith('/api/calendar') ||
     pathname === '/api/health' ||
     pathname === '/api/mcp' ||
+    pathname === '/api/ingest/upi' ||
     pathname === '/favicon.ico'
 
   if (!user && !isPublicRoute) {
