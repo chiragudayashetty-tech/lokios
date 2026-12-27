@@ -15,10 +15,10 @@ import { cleanDesc, isIncome } from '@/lib/utils/moneyAnalytics'
 import SubscriptionsPanel from '@/components/budget/SubscriptionsPanel'
 
 const TABS = [
-  { id: 'automations', label: 'Automations', icon: Smartphone },
   { id: 'accounts', label: 'Cards & Wallets', icon: Landmark },
   { id: 'bills', label: 'Bills & EMIs', icon: CreditCard },
   { id: 'splits', label: 'Splits', icon: Users },
+  { id: 'automations', label: 'Automations', icon: Smartphone },
 ]
 
 function relTime(iso) {
@@ -35,10 +35,10 @@ export default function AccountsPage() {
   const { user } = useOSSlice('auth')
   const settings = useSettings()
   const [tab, setTab] = useState(() => {
-    if (typeof window === 'undefined') return 'automations'
+    if (typeof window === 'undefined') return 'accounts'
     const t = new URLSearchParams(window.location.search).get('tab')
     if (t === 'capture') return 'automations'
-    return t && TABS.some((x) => x.id === t) ? t : 'automations'
+    return t && TABS.some((x) => x.id === t) ? t : 'accounts'
   })
 
   const [accounts, setAccounts] = useState([])
@@ -280,7 +280,7 @@ export default function AccountsPage() {
   return (
     <div className="page-container space-y-4">
       <header className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-extrabold text-white tracking-tight">Automations & Money</h1>
+        <h1 className="text-xl font-extrabold text-white tracking-tight">Money &amp; Accounts</h1>
         <button type="button" onClick={askNotificationPermission} className={`lm-chip ${notifPerm === 'granted' ? 'is-active' : ''}`}>
           <Bell size={12} /> {notifPerm === 'granted' ? 'Alerts on' : 'Enable alerts'}
         </button>
@@ -387,10 +387,10 @@ export default function AccountsPage() {
             <p className="text-xs text-slate-300">Double-tap the back of your iPhone → a pop-up box opens → speak or type <span className="text-white font-semibold">&ldquo;coffee 450 gpay&rdquo;</span> → saved automatically without even opening LokiOS.</p>
             <ol className="text-xs text-slate-300 space-y-1.5 list-decimal pl-4">
               <li>Create a token below and copy it.</li>
-              <li>Open iPhone <b className="text-white">Shortcuts</b> → tap <b className="text-white">+</b> → add <b className="text-white">Ask for Input</b> (Text).</li>
-              <li>Add <b className="text-white">Get Contents of URL</b> → Method <b className="text-white">POST</b> → paste URL, Header &amp; JSON Body below.</li>
-              <li>Add <b className="text-white">Show Notification</b>: <code className="text-emerald-300">Saved to LokiOS!</code></li>
-              <li>Go to <b className="text-white">Settings → Accessibility → Touch → Back Tap → Double Tap</b> → pick your shortcut.</li>
+              <li>In iPhone <b className="text-white">Shortcuts</b>: add <b className="text-white">List</b> (<code className="text-emerald-300">Personal</code>, <code className="text-emerald-300">Business</code>) → <b className="text-white">Choose from List</b>.</li>
+              <li>Add <b className="text-white">Ask for Number</b> (<code className="text-emerald-300">How much?</code>) and <b className="text-white">Ask for Text</b> (<code className="text-emerald-300">On what?</code>).</li>
+              <li>Add <b className="text-white">Get Contents of URL</b> → <b className="text-white">POST</b> with URL, Header &amp; JSON Body below, then <b className="text-white">Show Notification</b>.</li>
+              <li>Bind it under <b className="text-white">Settings → Accessibility → Touch → Back Tap → Double Tap</b>.</li>
             </ol>
 
             <div className="grid grid-cols-2 gap-2">
@@ -400,7 +400,7 @@ export default function AccountsPage() {
             <div className="p-2.5 rounded-xl bg-black/45 border border-white/[0.08] text-[11px] font-mono text-slate-300 break-all space-y-1">
               <div><b className="text-white">URL:</b> {upiWebhook}</div>
               <div><b className="text-white">Header:</b> Authorization: Bearer YOUR_TOKEN</div>
-              <div><b className="text-white">Body (JSON):</b> &#123;&quot;text&quot;: [Provided Input]&#125;</div>
+              <div><b className="text-white">Body (JSON):</b> &#123;&quot;ledger&quot;: [Chosen Item], &quot;amount&quot;: [How much], &quot;merchant&quot;: [On what]&#125;</div>
             </div>
 
             {createdSecret && (

@@ -872,8 +872,7 @@ tbody tr:hover { background: color-mix(in oklab, var(--accent-primary) 4.5%, tra
   }
   .page-title { font-size: clamp(1.5rem, 8vw, 2.1rem) !important; letter-spacing: 0.055em !important; }
   .hud-panel { border-radius: 18px; }
-  .btn, button, a[role="button"] { min-height: 44px; }
-  .grid-cols-2 { grid-template-columns: 1fr !important; }
+  .btn { min-height: 44px; }
   table { min-width: 620px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -993,8 +992,7 @@ tbody tr:hover { background: color-mix(in oklab, var(--accent-primary) 4.5%, tra
   }
   .page-title { font-size: clamp(1.5rem, 8vw, 2.1rem) !important; letter-spacing: 0.055em !important; }
   .hud-panel { border-radius: 18px; }
-  .btn, button, a[role="button"] { min-height: 44px; }
-  .grid-cols-2 { grid-template-columns: 1fr !important; }
+  .btn { min-height: 44px; }
   table { min-width: 620px; }
 }
 @media (prefers-reduced-motion: reduce) {
