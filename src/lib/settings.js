@@ -4,18 +4,18 @@
 import { createClient } from '@/lib/supabase/client'
 
 export const ACCENT_THEMES = [
-  { id: 'emerald', label: 'Emerald', primary: '#22c55e', soft: '#86efac', muted: '#10b981', glow: 'rgba(34, 197, 94, 0.22)' },
-  { id: 'gold', label: 'Warm Gold', primary: '#eab308', soft: '#fde047', muted: '#d97706', glow: 'rgba(234, 179, 8, 0.22)' },
-  { id: 'cyan', label: 'Electric Cyan', primary: '#06b6d4', soft: '#67e8f9', muted: '#0891b2', glow: 'rgba(6, 182, 212, 0.22)' },
-  { id: 'coral', label: 'Coral Flame', primary: '#f97316', soft: '#fdba74', muted: '#ea580c', glow: 'rgba(249, 115, 22, 0.22)' },
-  { id: 'sky', label: 'Ice Sky', primary: '#38bdf8', soft: '#bae6fd', muted: '#0284c7', glow: 'rgba(56, 189, 248, 0.22)' },
-  { id: 'rose', label: 'Crimson Rose', primary: '#f43f5e', soft: '#fda4af', muted: '#e11d48', glow: 'rgba(244, 63, 94, 0.22)' },
+  { id: 'emerald', label: 'Mint Emerald', primary: '#34d399', soft: '#6ee7b7', muted: '#10b981', glow: 'rgba(52, 211, 153, 0.24)' },
+  { id: 'sky', label: 'Electric Blue', primary: '#38bdf8', soft: '#7dd3fc', muted: '#0284c7', glow: 'rgba(56, 189, 248, 0.24)' },
+  { id: 'gold', label: 'Amber Gold', primary: '#fbbf24', soft: '#fde68a', muted: '#d97706', glow: 'rgba(251, 191, 36, 0.24)' },
+  { id: 'cyan', label: 'Aqua Cyan', primary: '#22d3ee', soft: '#67e8f9', muted: '#0891b2', glow: 'rgba(34, 211, 238, 0.24)' },
+  { id: 'coral', label: 'Sunset Coral', primary: '#fb923c', soft: '#fdba74', muted: '#ea580c', glow: 'rgba(251, 146, 60, 0.24)' },
+  { id: 'rose', label: 'Berry Rose', primary: '#fb7185', soft: '#fda4af', muted: '#e11d48', glow: 'rgba(251, 113, 133, 0.24)' },
 ]
 
 export const SURFACE_STYLES = [
-  { id: 'oled', label: 'Pure OLED', bg: '#000000', card: '#0d0e0f', card2: '#141618', border: 'rgba(255,255,255,0.08)' },
-  { id: 'carbon', label: 'Soft Carbon', bg: '#090b0c', card: '#121517', card2: '#191d20', border: 'rgba(255,255,255,0.10)' },
-  { id: 'glass', label: 'Midnight Glass', bg: '#07090b', card: 'rgba(20, 24, 27, 0.72)', card2: 'rgba(30, 35, 39, 0.8)', border: 'rgba(255,255,255,0.12)' },
+  { id: 'obsidian', label: 'Midnight Navy', bg: '#05070b', card: '#0e131b', card2: '#161d28', border: 'rgba(226,232,240,0.09)' },
+  { id: 'oled', label: 'Pure OLED', bg: '#000000', card: '#0b0d12', card2: '#131720', border: 'rgba(226,232,240,0.09)' },
+  { id: 'glass', label: 'Aurora Glass', bg: '#070b14', card: 'rgba(15, 23, 42, 0.72)', card2: 'rgba(30, 41, 59, 0.78)', border: 'rgba(226,232,240,0.14)' },
 ]
 
 export const DEFAULT_WIDGETS = {
@@ -34,8 +34,8 @@ export const DEFAULT_SETTINGS = {
   monthlyBills: 10000,       // ₹ monthly bills & subscriptions limit
   monthlyIncomeTarget: 0,    // ₹ optional expected monthly income
   currency: '₹',
-  accentTheme: 'emerald',    // emerald | gold | cyan | coral | sky | rose
-  surfaceStyle: 'oled',      // oled | carbon | glass
+  accentTheme: 'emerald',    // emerald | sky | gold | cyan | coral | rose
+  surfaceStyle: 'obsidian',  // obsidian | oled | glass
   density: 'cozy',           // cozy | compact
   dashboardWidgets: DEFAULT_WIDGETS,
 }
@@ -87,7 +87,6 @@ export function applyVisualSettings(settings) {
   root.style.setProperty('--lm-border', surface.border)
 }
 
-// Server side (Claude connector): the owner's profile settings, loaded per call
 let serverSettings = null
 export function setServerSettings(raw) { serverSettings = raw ? normalizeSettings(raw) : null }
 

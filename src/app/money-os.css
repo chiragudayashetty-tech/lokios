@@ -1,27 +1,59 @@
 /* ============================================================================
-   LokiOS Money OS — Pure OLED Customizable Design System
-   Inspired by AboutMoney (dark OLED + emerald pace), Gist Money (charts &
-   gauges), and warm gold accents. Fully driven by CSS variables from settings.
+   LokiOS Money OS — Unified Modern Typography & High-Contrast Theme System
+   Fixes font variables explicitly (no undefined var() serif fallbacks),
+   replaces legacy muddy slate colors with crisp modern fintech surfaces,
+   and keeps every accent/surface/density choice customizable.
    ============================================================================ */
 
 :root {
-  --lm-accent: #22c55e;
-  --lm-accent-soft: #86efac;
+  /* Explicit font families — NEVER depend on undefined next/font vars */
+  --font-inter: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
+  --font-jakarta: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+  --font-display: var(--font-jakarta) !important;
+  --font-body: var(--font-inter) !important;
+  --font-mono: var(--font-inter) !important;
+  --font-code: 'SF Mono', ui-monospace, Menlo, Monaco, Consolas, monospace !important;
+
+  /* Default Vibrant Fintech Obsidian Palette */
+  --lm-accent: #34d399;
+  --lm-accent-soft: #6ee7b7;
   --lm-accent-muted: #10b981;
-  --lm-accent-glow: rgba(34, 197, 94, 0.22);
-  --lm-bg: #000000;
-  --lm-card: #0d0e0f;
-  --lm-card-2: #141618;
-  --lm-border: rgba(255, 255, 255, 0.08);
-  --lm-border-strong: rgba(255, 255, 255, 0.14);
-  --lm-text: #f5f7f6;
-  --lm-text-2: #a1a8a4;
-  --lm-text-3: #6c736f;
-  --lm-warn: #f59e0b;
-  --lm-danger: #f43f5e;
+  --lm-accent-glow: rgba(52, 211, 153, 0.24);
+  --lm-bg: #05070b;
+  --lm-card: #0e131b;
+  --lm-card-2: #161d28;
+  --lm-border: rgba(226, 232, 240, 0.09);
+  --lm-border-strong: rgba(226, 232, 240, 0.16);
+  --lm-text: #f8fafc;
+  --lm-text-2: #cbd5e1;
+  --lm-text-3: #94a3b8;
+  --lm-warn: #fbbf24;
+  --lm-danger: #fb7185;
   --lm-pad: 18px;
   --lm-gap: 14px;
   --lm-radius: 22px;
+
+  /* Override legacy iphone-opal.css / opal.css tokens cleanly */
+  --bg-primary: var(--lm-bg) !important;
+  --bg-secondary: var(--lm-card) !important;
+  --bg-tertiary: var(--lm-card-2) !important;
+  --ink-0: var(--lm-bg) !important;
+  --ink-1: var(--lm-card) !important;
+  --ink-2: var(--lm-card-2) !important;
+  --ink-3: #1e2736 !important;
+  --text-primary: var(--lm-text) !important;
+  --text-secondary: var(--lm-text-2) !important;
+  --text-muted: var(--lm-text-3) !important;
+  --accent-primary: var(--lm-accent) !important;
+  --accent-secondary: var(--lm-accent-soft) !important;
+  --accent-glow: var(--lm-accent-glow) !important;
+  --accent-gradient: linear-gradient(135deg, var(--lm-accent) 0%, var(--lm-accent-muted) 100%) !important;
+  --success: #34d399 !important;
+  --warning: #fbbf24 !important;
+  --danger: #fb7185 !important;
+  --info: #38bdf8 !important;
+  --border-color: var(--lm-border) !important;
+  --border-strong: var(--lm-border-strong) !important;
 }
 
 html[data-density="compact"] {
@@ -34,23 +66,41 @@ html,
 body {
   background: var(--lm-bg) !important;
   color: var(--lm-text) !important;
-  font-family: var(--font-inter), Inter, system-ui, -apple-system, sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif !important;
+  font-size: 15px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+h1, h2, h3, h4, .font-display {
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif !important;
+  letter-spacing: -0.025em;
+}
+
+button, input, select, textarea {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif !important;
+}
+
+.font-mono {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif !important;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Shell Layout */
 .app-shell {
-  background: var(--lm-bg) !important;
+  background: radial-gradient(900px 520px at 85% -10%, var(--lm-accent-glow) 0%, transparent 62%), var(--lm-bg) !important;
   min-height: 100dvh;
 }
 
 .sidebar {
-  background: #060708 !important;
+  background: color-mix(in srgb, var(--lm-card) 92%, #000) !important;
   border-right: 1px solid var(--lm-border) !important;
 }
 
 .logo-text {
-  font-family: var(--font-jakarta), 'Plus Jakarta Sans', sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif !important;
   font-weight: 800;
   letter-spacing: -0.03em;
   color: var(--lm-text) !important;
@@ -60,40 +110,42 @@ body {
 .nav-item {
   border-radius: 14px !important;
   color: var(--lm-text-2) !important;
+  font-weight: 600 !important;
+  font-size: 0.9rem !important;
   transition: background 0.18s ease, color 0.18s ease, transform 0.15s ease;
 }
 
 .nav-item:hover {
-  background: rgba(255, 255, 255, 0.05) !important;
+  background: rgba(255, 255, 255, 0.06) !important;
   color: var(--lm-text) !important;
 }
 
 .nav-item.active {
-  background: color-mix(in srgb, var(--lm-accent) 14%, transparent) !important;
+  background: color-mix(in srgb, var(--lm-accent) 16%, transparent) !important;
   color: var(--lm-accent-soft) !important;
-  border: 1px solid color-mix(in srgb, var(--lm-accent) 28%, transparent);
+  border: 1px solid color-mix(in srgb, var(--lm-accent) 34%, transparent);
 }
 
 .main-content {
-  background: var(--lm-bg) !important;
+  background: transparent !important;
 }
 
 .page-container {
   max-width: 780px;
   margin: 0 auto;
-  padding: 20px 16px 120px;
+  padding: 20px 16px 124px;
 }
 
 @media (min-width: 960px) {
   .page-container {
-    max-width: 860px;
-    padding: 28px 28px 64px;
+    max-width: 880px;
+    padding: 30px 28px 68px;
   }
 }
 
 /* Mobile Dock */
 .mobile-nav {
-  background: rgba(8, 9, 10, 0.9) !important;
+  background: color-mix(in srgb, var(--lm-card) 92%, transparent) !important;
   backdrop-filter: blur(22px) !important;
   -webkit-backdrop-filter: blur(22px) !important;
   border-top: 1px solid var(--lm-border) !important;
@@ -102,23 +154,25 @@ body {
 
 .mobile-dock-item {
   color: var(--lm-text-3) !important;
-  font-size: 10px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
   gap: 3px !important;
   border-radius: 14px !important;
-  transition: color 0.18s ease, transform 0.15s ease !important;
+  transition: color 0.18s ease, background 0.18s ease !important;
 }
 
 .mobile-dock-item.is-active {
   color: var(--lm-accent-soft) !important;
-  background: color-mix(in srgb, var(--lm-accent) 12%, transparent) !important;
+  background: color-mix(in srgb, var(--lm-accent) 14%, transparent) !important;
 }
 
 /* Surfaces & Cards */
 .lm-card {
-  background: var(--lm-card);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035) 0%, rgba(255, 255, 255, 0.008) 100%), var(--lm-card);
   border: 1px solid var(--lm-border);
   border-radius: var(--lm-radius);
   padding: var(--lm-pad);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 14px 36px -22px rgba(0, 0, 0, 0.75);
   transition: border-color 0.2s ease, transform 0.18s ease, background 0.2s ease;
 }
 
@@ -127,19 +181,22 @@ body {
 }
 
 .lm-card-accent {
-  background: radial-gradient(120% 90% at 10% 0%, var(--lm-accent-glow) 0%, transparent 55%), var(--lm-card);
-  border: 1px solid color-mix(in srgb, var(--lm-accent) 26%, var(--lm-border));
+  background:
+    radial-gradient(110% 95% at 8% 0%, var(--lm-accent-glow) 0%, transparent 60%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.01) 100%),
+    var(--lm-card);
+  border: 1px solid color-mix(in srgb, var(--lm-accent) 32%, var(--lm-border));
 }
 
 html[data-surface="glass"] .lm-card {
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
 }
 
 /* Hero Typography */
 .lm-hero-amount {
-  font-family: var(--font-jakarta), 'Plus Jakarta Sans', sans-serif;
-  font-size: clamp(2.15rem, 6.2vw, 3.1rem);
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif !important;
+  font-size: clamp(2.35rem, 6.8vw, 3.25rem);
   font-weight: 800;
   line-height: 1.05;
   letter-spacing: -0.04em;
@@ -148,7 +205,7 @@ html[data-surface="glass"] .lm-card {
 }
 
 .lm-hero-label {
-  font-size: 0.92rem;
+  font-size: 0.94rem;
   color: var(--lm-text-2);
   font-weight: 500;
 }
@@ -175,12 +232,12 @@ html[data-surface="glass"] .lm-card {
 }
 
 .lm-ring-btn:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .lm-ring-btn.is-selected {
-  background: color-mix(in srgb, var(--lm-accent) 12%, transparent);
-  border-color: color-mix(in srgb, var(--lm-accent) 42%, transparent);
+  background: color-mix(in srgb, var(--lm-accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--lm-accent) 46%, transparent);
   color: var(--lm-text);
 }
 
@@ -204,7 +261,7 @@ html[data-surface="glass"] .lm-card {
   border: none;
   background: transparent;
   color: var(--lm-text-2);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 600;
   padding: 7px 14px;
   border-radius: 999px;
@@ -215,16 +272,16 @@ html[data-surface="glass"] .lm-card {
 
 .lm-seg-btn.is-active {
   background: var(--lm-text);
-  color: #000000;
+  color: #05070b;
 }
 
 .lm-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px;
+  padding: 7px 13px;
   border-radius: 999px;
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   font-weight: 600;
   color: var(--lm-text-2);
   background: var(--lm-card-2);
@@ -241,7 +298,7 @@ html[data-surface="glass"] .lm-card {
 
 .lm-chip.is-active {
   background: var(--lm-accent);
-  color: #041108;
+  color: #03150d;
   border-color: transparent;
 }
 
@@ -249,28 +306,27 @@ html[data-surface="glass"] .lm-card {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: 999px;
-  font-size: 0.66rem;
+  font-size: 0.69rem;
   font-weight: 600;
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.08);
   color: var(--lm-text-2);
-  letter-spacing: 0.01em;
 }
 
 .lm-badge-accent {
-  background: color-mix(in srgb, var(--lm-accent) 16%, transparent);
+  background: color-mix(in srgb, var(--lm-accent) 18%, transparent);
   color: var(--lm-accent-soft);
 }
 
 .lm-badge-warn {
-  background: rgba(245, 158, 11, 0.16);
-  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.16);
+  color: #fde68a;
 }
 
 .lm-badge-danger {
-  background: rgba(244, 63, 94, 0.16);
-  color: #fb7185;
+  background: rgba(251, 113, 133, 0.16);
+  color: #fda4af;
 }
 
 /* Buttons */
@@ -279,14 +335,15 @@ html[data-surface="glass"] .lm-card {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  padding: 10px 18px;
+  padding: 11px 18px;
   border-radius: 14px;
-  font-size: 0.85rem;
+  font-size: 0.88rem;
   font-weight: 700;
   background: var(--lm-accent);
-  color: #041108;
+  color: #03150d;
   border: none;
   cursor: pointer;
+  box-shadow: 0 8px 22px -8px var(--lm-accent-glow);
   transition: transform 0.14s ease, filter 0.14s ease;
 }
 
@@ -305,11 +362,11 @@ html[data-surface="glass"] .lm-card {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 8px 14px;
+  padding: 9px 14px;
   border-radius: 12px;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   font-weight: 600;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.06);
   color: var(--lm-text);
   border: 1px solid var(--lm-border);
   cursor: pointer;
@@ -317,7 +374,7 @@ html[data-surface="glass"] .lm-card {
 }
 
 .lm-btn-ghost:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.11);
   border-color: var(--lm-border-strong);
 }
 
@@ -329,8 +386,8 @@ html[data-surface="glass"] .lm-card {
   border: 1px solid var(--lm-border);
   border-radius: 14px;
   color: var(--lm-text);
-  padding: 10px 13px;
-  font-size: 0.88rem;
+  padding: 11px 14px;
+  font-size: 0.9rem;
   outline: none;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
@@ -338,6 +395,7 @@ html[data-surface="glass"] .lm-card {
 .lm-input:focus,
 .lm-select:focus {
   border-color: var(--lm-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lm-accent) 18%, transparent);
 }
 
 .lm-input::placeholder {
@@ -347,25 +405,25 @@ html[data-surface="glass"] .lm-card {
 /* Progress track */
 .lm-track {
   width: 100%;
-  height: 8px;
+  height: 9px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.09);
   overflow: hidden;
 }
 
 .lm-fill {
   height: 100%;
   border-radius: 999px;
-  background: var(--lm-accent);
+  background: linear-gradient(90deg, var(--lm-accent-muted), var(--lm-accent-soft));
   transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .lm-fill-warn {
-  background: var(--lm-warn);
+  background: linear-gradient(90deg, #f59e0b, #fde047);
 }
 
 .lm-fill-danger {
-  background: var(--lm-danger);
+  background: linear-gradient(90deg, #e11d48, #fb7185);
 }
 
 /* Transaction Row */
@@ -385,12 +443,12 @@ html[data-surface="glass"] .lm-card {
 }
 
 .lm-tx-row:hover {
-  background: rgba(255, 255, 255, 0.045);
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .lm-tx-icon {
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   border-radius: 13px;
   display: grid;
   place-items: center;
@@ -403,16 +461,16 @@ html[data-surface="glass"] .lm-card {
   right: 18px;
   bottom: calc(82px + env(safe-area-inset-bottom, 0px));
   z-index: 45;
-  width: 54px;
-  height: 54px;
+  width: 56px;
+  height: 56px;
   border-radius: 999px;
-  background: var(--lm-accent);
-  color: #041108;
+  background: linear-gradient(135deg, var(--lm-accent) 0%, var(--lm-accent-soft) 100%);
+  color: #03150d;
   border: none;
   display: grid;
   place-items: center;
   cursor: pointer;
-  box-shadow: 0 12px 30px var(--lm-accent-glow), 0 4px 14px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 12px 32px var(--lm-accent-glow), 0 4px 16px rgba(0, 0, 0, 0.55);
   transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -429,7 +487,7 @@ html[data-surface="glass"] .lm-card {
     bottom: 28px;
     right: 28px;
     width: auto;
-    padding: 0 20px;
+    padding: 0 22px;
     gap: 8px;
     display: inline-flex;
   }
@@ -440,9 +498,9 @@ html[data-surface="glass"] .lm-card {
   position: fixed;
   inset: 0;
   z-index: 80;
-  background: rgba(0, 0, 0, 0.72);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(2, 6, 12, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -460,16 +518,17 @@ html[data-surface="glass"] .lm-card {
   max-width: 540px;
   max-height: 92dvh;
   overflow-y: auto;
-  background: #0e1012;
+  background: var(--lm-card);
   border: 1px solid var(--lm-border-strong);
   border-radius: 26px 26px 0 0;
-  padding: 18px 18px calc(22px + env(safe-area-inset-bottom, 0px));
+  padding: 20px 18px calc(24px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.55);
 }
 
 @media (min-width: 700px) {
   .lm-sheet {
     border-radius: 26px;
-    padding: 22px;
+    padding: 24px;
   }
 }
 
@@ -497,20 +556,21 @@ html[data-surface="glass"] .lm-card {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 14px;
+  padding: 13px 15px;
   border-radius: 16px;
   background: var(--lm-card-2);
   border: 1px solid var(--lm-border);
   text-decoration: none;
   color: inherit;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .lm-insight-card:hover {
   border-color: var(--lm-border-strong);
+  background: rgba(255, 255, 255, 0.06);
 }
 
-/* Keep legacy classes usable without harsh purples */
+/* Align legacy classes cleanly */
 .hud-panel,
 .opal-3d-card {
   background: var(--lm-card) !important;
@@ -521,9 +581,15 @@ html[data-surface="glass"] .lm-card {
 .btn-primary,
 .opal-3d-btn {
   background: var(--lm-accent) !important;
-  color: #041108 !important;
+  color: #03150d !important;
   border: none !important;
   font-weight: 700 !important;
+}
+
+.btn-secondary {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: var(--lm-text) !important;
+  border: 1px solid var(--lm-border-strong) !important;
 }
 
 .input,
@@ -534,7 +600,10 @@ html[data-surface="glass"] .lm-card {
   border-radius: 12px !important;
 }
 
-/* Keep Settings toggle accent synced */
 .settings-toggle.is-on {
   background: var(--lm-accent) !important;
 }
+
+/* Improve Tailwind zinc readability on dark obsidian */
+.text-zinc-400 { color: #cbd5e1 !important; }
+.text-zinc-500 { color: #94a3b8 !important; }

@@ -25,7 +25,7 @@ export const metadata = {
 }
 
 export const viewport = {
-  themeColor: '#000000',
+  themeColor: '#05070b',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
@@ -39,7 +39,7 @@ import AppShell from '@/components/layout/AppShell'
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" data-accent="emerald" data-surface="oled" suppressHydrationWarning>
+    <html lang="en" data-accent="emerald" data-surface="obsidian" suppressHydrationWarning>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />

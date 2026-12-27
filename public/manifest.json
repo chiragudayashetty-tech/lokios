@@ -4,8 +4,8 @@
   "description": "Personal finance command center: budgets, expenses, UPI capture, insights, goals, split bills, and India tax calculators.",
   "start_url": "/budget",
   "display": "standalone",
-  "background_color": "#000000",
-  "theme_color": "#000000",
+  "background_color": "#05070b",
+  "theme_color": "#05070b",
   "orientation": "portrait-primary",
   "icons": [
     {
