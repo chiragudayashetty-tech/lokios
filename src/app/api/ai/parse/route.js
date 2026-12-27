@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { parseQuickText, parseIndianSms } from '@/lib/utils/nlpParser'
+import { parseNaturalUtterance } from '@/lib/utils/nlpParser'
 
 const ALLOWED_CATS = ['food', 'groceries', 'transport', 'subscriptions', 'shopping', 'entertainment', 'health', 'learning', 'income', 'salary', 'other']
 
@@ -17,8 +17,23 @@ export async function POST(request) {
   const apiKey = process.env.GEMINI_API_KEY
   if (apiKey && (imageBase64 || text)) {
     try {
-      const prompt = `Extract transaction details as strict JSON only with keys: tx_type ("expense"|"income"), amount (number), merchant (string), category (${ALLOWED_CATS.map((c) => `"${c}"`).join('|')}), date (YYYY-MM-DD, today is ${new Date().toISOString().slice(0, 10)}), payment_mode ("gpay"|"phonepe"|"paytm"|"upi"|"card"|"cash"|"bank"), description (string). If multiple transactions appear in a statement/image, return {"items":[...]}.`
-      const parts = [{ text: text ? `${prompt}\n\nText: ${text}` : prompt }]
+      const today = new Date().toISOString().slice(0, 10)
+      const prompt = [
+        `You extract clean finance transactions from casual voice speech (including English, Hinglish, filler words like "maybe", "uh", "I had", "rupees", "paid through"), bank SMS alerts, or payment screenshots.`,
+        `DROP ALL FILLERS. "merchant" / "description" must be ONLY the short item or shop name (e.g. "Coffee", "Blue Tokai", "Swiggy Lunch", "Auto", "Fuel"), NEVER the full spoken sentence.`,
+        `Return strict JSON ONLY with key "items": an array of objects, each having:`,
+        `- tx_type: "expense" | "income"`,
+        `- amount: number (positive)`,
+        `- merchant: string (short 1-3 words, Title Case)`,
+        `- description: string (same short clean name)`,
+        `- category: one of ${ALLOWED_CATS.map((c) => `"${c}"`).join(' | ')}`,
+        `- date: "YYYY-MM-DD" (today is ${today})`,
+        `- payment_mode: "gpay" | "phonepe" | "paytm" | "upi" | "card" | "cash" | "bank"`,
+        `- ledger: "personal" | "business"`,
+        `If the user mentions multiple expenses in one sentence (e.g. "coffee 250 and auto 120"), return multiple objects in "items".`,
+      ].join('\n')
+
+      const parts = [{ text: text ? `${prompt}\n\nInput: ${text}` : prompt }]
       if (imageBase64) {
         const cleaned = imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64
         parts.push({ inline_data: { mime_type: mimeType, data: cleaned } })
@@ -36,7 +51,10 @@ export async function POST(request) {
         const raw = json?.candidates?.[0]?.content?.parts?.[0]?.text
         if (raw) {
           const parsed = JSON.parse(raw)
-          return NextResponse.json({ mode: 'ai', result: parsed })
+          const items = Array.isArray(parsed?.items) ? parsed.items : (parsed?.amount ? [parsed] : [])
+          if (items.length > 0) {
+            return NextResponse.json({ mode: 'ai', items, result: items[0] })
+          }
         }
       }
     } catch {
@@ -45,16 +63,15 @@ export async function POST(request) {
   }
 
   if (text) {
-    const looksLikeSms = /\b(debited|credited|a\/c|upi\/|avl bal|utr|ref no)\b/i.test(text)
-    const p = looksLikeSms ? parseIndianSms(text) : parseQuickText(text)
-    return NextResponse.json({ mode: 'local', result: p })
+    const items = parseNaturalUtterance(text)
+    return NextResponse.json({ mode: 'local', items, result: items[0] || null })
   }
 
   return NextResponse.json({
     mode: 'local',
     needsKeyForImage: !!imageBase64,
     message: imageBase64
-      ? 'Screenshot received! Add GEMINI_API_KEY in Vercel env vars for automatic AI OCR, or type the quick summary below to parse instantly.'
+      ? 'Screenshot received! Add GEMINI_API_KEY in Vercel env vars for automatic AI OCR, or speak/type the payment below.'
       : 'Nothing to parse.',
   })
 }
