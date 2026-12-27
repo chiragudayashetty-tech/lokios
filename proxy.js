@@ -35,6 +35,7 @@ export async function proxy(request) {
     pathname === '/api/health' ||
     pathname === '/api/mcp' ||
     pathname === '/api/ingest/upi' ||
+    pathname === '/api/ingest/razorpay' ||
     pathname === '/favicon.ico'
 
   if (!user && !isPublicRoute) {

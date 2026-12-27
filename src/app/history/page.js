@@ -1,26 +1,23 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Search, SlidersHorizontal, Download, RotateCcw, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Search, SlidersHorizontal, Download, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useOSSlice } from '@/lib/context/OSContext'
-import { BUDGET_CATEGORIES, fetchBudgetLogs, getCategoryById, isExcludedFromDaily, exportRowsToCsv } from '@/lib/utils/budget'
+import { fetchBudgetLogs, getCategoryById, isExcludedFromDaily, exportRowsToCsv } from '@/lib/utils/budget'
 import { fetchBusinessExpenses, bizCategory } from '@/lib/utils/businessExpenses'
-import { fetchMoneyExtras, formatPaymentMode, PAYMENT_MODE_LABELS } from '@/lib/utils/accounts'
+import { fetchMoneyExtras, formatPaymentMode } from '@/lib/utils/accounts'
 import { cleanDesc, isIncome } from '@/lib/utils/moneyAnalytics'
 import { formatMoney } from '@/lib/utils/money'
 import CategoryIcon from '@/components/budget/CategoryIcon'
 import EditExpenseSheet from '@/components/budget/EditExpenseSheet'
+import FilterSheet from '@/components/budget/FilterSheet'
 
 const PAGE_SIZE = 20
 
-const PRESETS = [
-  { id: 'all', label: 'All entries', patch: { ledger: 'all', txType: 'all', categories: [], minAmt: '', maxAmt: '', scopeFlag: 'all', mode: 'all' } },
-  { id: 'big', label: 'Big (>₹1,000)', patch: { minAmt: '1000', maxAmt: '', txType: 'expense' } },
-  { id: 'food', label: 'Food & Dining', patch: { categories: ['food'], ledger: 'personal' } },
-  { id: 'subs', label: 'Bills & Subs', patch: { scopeFlag: 'excluded', ledger: 'personal' } },
-  { id: 'biz', label: 'Business only', patch: { ledger: 'business', categories: [] } },
-  { id: 'income', label: 'Income only', patch: { txType: 'income', ledger: 'personal' } },
-]
+const EMPTY_FILTERS = {
+  month: 'all', dateFrom: '', dateTo: '', ledger: 'all', txType: 'all',
+  categories: [], mode: 'all', scopeFlag: 'all', minAmt: '', maxAmt: '', sortBy: 'date_desc',
+}
 
 export default function HistoryPage() {
   const { user } = useOSSlice('auth')
@@ -30,24 +27,18 @@ export default function HistoryPage() {
   const [accounts, setAccounts] = useState([])
   const [loading, setLoading] = useState(true)
 
-  // Filters
   const [query, setQuery] = useState('')
-  const [showFilters, setShowFilters] = useState(true)
-  const [month, setMonth] = useState(() => (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('month') || 'all' : 'all'))
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
-  const [ledger, setLedger] = useState('all') // all | personal | business
-  const [txType, setTxType] = useState('all') // all | expense | income
-  const [categories, setCategories] = useState(() => {
-    if (typeof window === 'undefined') return []
-    const c = new URLSearchParams(window.location.search).get('category')
-    return c ? [c] : []
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [filters, setFilters] = useState(() => {
+    if (typeof window === 'undefined') return EMPTY_FILTERS
+    const sp = new URLSearchParams(window.location.search)
+    return {
+      ...EMPTY_FILTERS,
+      month: sp.get('month') || 'all',
+      categories: sp.get('category') ? [sp.get('category')] : [],
+      ledger: sp.get('ledger') || 'all',
+    }
   })
-  const [mode, setMode] = useState('all')
-  const [scopeFlag, setScopeFlag] = useState('all') // all | daily | excluded
-  const [minAmt, setMinAmt] = useState('')
-  const [maxAmt, setMaxAmt] = useState('')
-  const [sortBy, setSortBy] = useState('date_desc') // date_desc | date_asc | amt_desc | amt_asc
   const [page, setPage] = useState(1)
   const [editingRow, setEditingRow] = useState(null)
 
@@ -92,16 +83,9 @@ export default function HistoryPage() {
     return () => window.removeEventListener('lokios:money-changed', h)
   }, [loadAll])
 
-  // Unify personal + business for clean filtering
   const unified = useMemo(() => {
     const p = personalLogs.map((r) => ({ ...r, _ledger: 'personal', _inc: isIncome(r) }))
-    const b = bizLogs.map((r) => ({
-      ...r,
-      _ledger: 'business',
-      _inc: false,
-      merchant: r.vendor || r.description || '',
-      tx_type: 'expense',
-    }))
+    const b = bizLogs.map((r) => ({ ...r, _ledger: 'business', _inc: false, merchant: r.vendor || r.description || '', tx_type: 'expense' }))
     return [...p, ...b]
   }, [personalLogs, bizLogs])
 
@@ -111,25 +95,38 @@ export default function HistoryPage() {
     return [...set].sort().reverse()
   }, [unified])
 
+  const activeCount = useMemo(() => {
+    let n = 0
+    if (filters.month !== 'all') n++
+    if (filters.dateFrom || filters.dateTo) n++
+    if (filters.ledger !== 'all') n++
+    if (filters.txType !== 'all') n++
+    if (filters.categories.length) n += filters.categories.length
+    if (filters.mode !== 'all') n++
+    if (filters.scopeFlag !== 'all') n++
+    if (filters.minAmt || filters.maxAmt) n++
+    return n
+  }, [filters])
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    const min = minAmt !== '' ? parseFloat(minAmt) : null
-    const max = maxAmt !== '' ? parseFloat(maxAmt) : null
+    const min = filters.minAmt !== '' ? parseFloat(filters.minAmt) : null
+    const max = filters.maxAmt !== '' ? parseFloat(filters.maxAmt) : null
 
     const out = unified.filter((r) => {
-      if (ledger !== 'all' && r._ledger !== ledger) return false
-      if (txType === 'income' && !r._inc) return false
-      if (txType === 'expense' && r._inc) return false
-      if (month !== 'all' && !String(r.date || '').startsWith(month)) return false
-      if (dateFrom && r.date < dateFrom) return false
-      if (dateTo && r.date > dateTo) return false
-      if (categories.length > 0) {
+      if (filters.ledger !== 'all' && r._ledger !== filters.ledger) return false
+      if (filters.txType === 'income' && !r._inc) return false
+      if (filters.txType === 'expense' && r._inc) return false
+      if (filters.month !== 'all' && !String(r.date || '').startsWith(filters.month)) return false
+      if (filters.dateFrom && r.date < filters.dateFrom) return false
+      if (filters.dateTo && r.date > filters.dateTo) return false
+      if (filters.categories.length > 0) {
         const cid = r.category === 'utilities' ? 'subscriptions' : (r.category || 'other')
-        if (!categories.includes(cid)) return false
+        if (!filters.categories.includes(cid)) return false
       }
-      if (mode !== 'all' && String(r.payment_mode || '').toLowerCase() !== mode) return false
-      if (scopeFlag === 'daily' && (r._ledger !== 'personal' || isExcludedFromDaily(r))) return false
-      if (scopeFlag === 'excluded' && (r._ledger !== 'personal' || !isExcludedFromDaily(r))) return false
+      if (filters.mode !== 'all' && String(r.payment_mode || '').toLowerCase() !== filters.mode) return false
+      if (filters.scopeFlag === 'daily' && (r._ledger !== 'personal' || isExcludedFromDaily(r))) return false
+      if (filters.scopeFlag === 'excluded' && (r._ledger !== 'personal' || !isExcludedFromDaily(r))) return false
       const amt = Number(r.amount) || 0
       if (min != null && !Number.isNaN(min) && amt < min) return false
       if (max != null && !Number.isNaN(max) && amt > max) return false
@@ -141,13 +138,13 @@ export default function HistoryPage() {
     })
 
     out.sort((a, b) => {
-      if (sortBy === 'date_asc') return String(a.date).localeCompare(String(b.date))
-      if (sortBy === 'amt_desc') return Number(b.amount) - Number(a.amount)
-      if (sortBy === 'amt_asc') return Number(a.amount) - Number(b.amount)
+      if (filters.sortBy === 'date_asc') return String(a.date).localeCompare(String(b.date))
+      if (filters.sortBy === 'amt_desc') return Number(b.amount) - Number(a.amount)
+      if (filters.sortBy === 'amt_asc') return Number(a.amount) - Number(b.amount)
       return String(b.date).localeCompare(String(a.date)) || String(b.created_at || '').localeCompare(String(a.created_at || ''))
     })
     return out
-  }, [unified, query, ledger, txType, month, dateFrom, dateTo, categories, mode, scopeFlag, minAmt, maxAmt, sortBy])
+  }, [unified, query, filters])
 
   const stats = useMemo(() => {
     let spent = 0, received = 0
@@ -155,15 +152,13 @@ export default function HistoryPage() {
       if (r._inc) received += Number(r.amount) || 0
       else spent += Number(r.amount) || 0
     }
-    const avg = filtered.length > 0 ? Math.round((spent + received) / filtered.length) : 0
-    return { count: filtered.length, spent: Math.round(spent), received: Math.round(received), avg }
+    return { count: filtered.length, spent: Math.round(spent), received: Math.round(received) }
   }, [filtered])
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const curPage = Math.min(page, totalPages)
   const pageRows = filtered.slice((curPage - 1) * PAGE_SIZE, curPage * PAGE_SIZE)
 
-  // Group current page by date
   const grouped = useMemo(() => {
     const map = new Map()
     for (const r of pageRows) {
@@ -175,175 +170,80 @@ export default function HistoryPage() {
     return [...map.values()]
   }, [pageRows])
 
-  const toggleCat = (id) => {
+  const updateFilters = (patch) => {
     setPage(1)
-    setCategories((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id])
-  }
-
-  const resetFilters = () => {
-    setQuery(''); setMonth('all'); setDateFrom(''); setDateTo('')
-    setLedger('all'); setTxType('all'); setCategories([]); setMode('all')
-    setScopeFlag('all'); setMinAmt(''); setMaxAmt(''); setSortBy('date_desc'); setPage(1)
-  }
-
-  const applyPreset = (p) => {
-    resetFilters()
-    if (p.patch.ledger) setLedger(p.patch.ledger)
-    if (p.patch.txType) setTxType(p.patch.txType)
-    if (p.patch.categories) setCategories(p.patch.categories)
-    if (p.patch.minAmt !== undefined) setMinAmt(p.patch.minAmt)
-    if (p.patch.maxAmt !== undefined) setMaxAmt(p.patch.maxAmt)
-    if (p.patch.scopeFlag) setScopeFlag(p.patch.scopeFlag)
-    if (p.patch.mode) setMode(p.patch.mode)
+    setFilters((prev) => ({ ...prev, ...patch }))
   }
 
   const handleExport = () => {
     exportRowsToCsv(`lokios-filtered-${new Date().toISOString().slice(0, 10)}.csv`, filtered, [
-      { label: 'ledger', key: '_ledger' },
-      { label: 'date', key: 'date' },
+      { label: 'ledger', key: '_ledger' }, { label: 'date', key: 'date' },
       { label: 'type', get: (r) => (r._inc ? 'income' : 'expense') },
-      { label: 'amount', key: 'amount' },
-      { label: 'category', key: 'category' },
-      { label: 'merchant', key: 'merchant' },
-      { label: 'description', key: 'description' },
-      { label: 'payment_mode', key: 'payment_mode' },
-      { label: 'tags', key: 'tags' },
+      { label: 'amount', key: 'amount' }, { label: 'category', key: 'category' },
+      { label: 'merchant', key: 'merchant' }, { label: 'payment_mode', key: 'payment_mode' },
     ])
   }
 
-  const allFilterCats = [
-    ...BUDGET_CATEGORIES.filter((c) => c.id !== 'income' && c.id !== 'salary'),
-    ...customCats.map((c) => ({ id: c.slug, shortLabel: c.label, color: c.color })),
-  ]
-
   return (
-    <div className="page-container space-y-4">
-      <header className="flex items-center justify-between gap-3 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-extrabold text-white tracking-tight">Payments</h1>
-          <p className="text-xs text-zinc-400">Filter by category, date, payment mode, amount, or ledger</p>
+    <div className="page-container space-y-3">
+      {/* Ultra-compact top bar: Title + Search + Filter Circle + CSV Circle */}
+      <header className="flex items-center gap-2">
+        <div className="relative flex-1 min-w-0">
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+          <input
+            className="lm-input pl-9 py-2.5"
+            value={query}
+            onChange={(e) => { setQuery(e.target.value); setPage(1) }}
+            placeholder="Search payments…"
+          />
         </div>
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={handleExport} className="lm-btn-ghost" title="Export filtered CSV">
-            <Download size={14} /> CSV
-          </button>
-          <button type="button" onClick={() => setShowFilters((s) => !s)} className={`lm-btn-ghost ${showFilters ? 'border-[var(--lm-accent)]' : ''}`}>
-            <SlidersHorizontal size={14} /> Filters
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setFilterOpen(true)}
+          className={`lm-circle-btn ${activeCount > 0 ? 'is-active' : ''}`}
+          aria-label="Open filters"
+        >
+          <SlidersHorizontal size={16} />
+          {activeCount > 0 && <span className="lm-circle-dot">{activeCount}</span>}
+        </button>
+        <button type="button" onClick={handleExport} className="lm-circle-btn" aria-label="Export CSV" title="Export CSV">
+          <Download size={16} />
+        </button>
       </header>
 
-      {/* Search bar */}
-      <div className="relative">
-        <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500" />
-        <input
-          className="lm-input pl-10"
-          value={query}
-          onChange={(e) => { setQuery(e.target.value); setPage(1) }}
-          placeholder="Search a shop, amount, category, tag, or UPI mode…"
-        />
+      {/* Single Compact Summary Strip (NO huge tall boxes!) */}
+      <div className="grid grid-cols-3 gap-2">
+        <div className="lm-card py-2.5 px-3 text-center">
+          <div className="text-[10px] uppercase tracking-wider text-slate-400">Items</div>
+          <div className="text-base font-extrabold text-white num">{stats.count}</div>
+        </div>
+        <div className="lm-card py-2.5 px-3 text-center">
+          <div className="text-[10px] uppercase tracking-wider text-slate-400">Spent</div>
+          <div className="text-base font-extrabold text-white num">{formatMoney(stats.spent)}</div>
+        </div>
+        <div className="lm-card py-2.5 px-3 text-center">
+          <div className="text-[10px] uppercase tracking-wider text-slate-400">In</div>
+          <div className="text-base font-extrabold text-emerald-400 num">{formatMoney(stats.received)}</div>
+        </div>
       </div>
 
-      {/* Quick Saved Presets */}
-      <div className="lm-scroll-x">
-        {PRESETS.map((p) => (
-          <button key={p.id} type="button" onClick={() => applyPreset(p)} className="lm-chip">
-            {p.label}
-          </button>
-        ))}
-        <button type="button" onClick={resetFilters} className="lm-chip text-zinc-400">
-          <RotateCcw size={12} /> Reset
-        </button>
-      </div>
-
-      {/* Collapsible Multi-Facet Filter Panel */}
-      {showFilters && (
-        <section className="lm-card space-y-3">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <select className="lm-select" value={month} onChange={(e) => { setMonth(e.target.value); setPage(1) }}>
-              <option value="all">All months</option>
-              {monthsAvailable.map((m) => <option key={m} value={m}>{m}</option>)}
-            </select>
-            <select className="lm-select" value={ledger} onChange={(e) => { setLedger(e.target.value); setPage(1) }}>
-              <option value="all">Personal + Business</option>
-              <option value="personal">Personal only</option>
-              <option value="business">Business only</option>
-            </select>
-            <select className="lm-select" value={txType} onChange={(e) => { setTxType(e.target.value); setPage(1) }}>
-              <option value="all">All types</option>
-              <option value="expense">Spent only</option>
-              <option value="income">Received only</option>
-            </select>
-            <select className="lm-select" value={mode} onChange={(e) => { setMode(e.target.value); setPage(1) }}>
-              <option value="all">All payment modes</option>
-              {Object.entries(PAYMENT_MODE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-            <input className="lm-input" type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1) }} title="From date" />
-            <input className="lm-input" type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1) }} title="To date" />
-            <input className="lm-input num" type="number" placeholder="Min ₹" value={minAmt} onChange={(e) => { setMinAmt(e.target.value); setPage(1) }} />
-            <input className="lm-input num" type="number" placeholder="Max ₹" value={maxAmt} onChange={(e) => { setMaxAmt(e.target.value); setPage(1) }} />
-            <select className="lm-select col-span-2 sm:col-span-1" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-              <option value="date_desc">Newest first</option>
-              <option value="date_asc">Oldest first</option>
-              <option value="amt_desc">Highest amount</option>
-              <option value="amt_asc">Lowest amount</option>
-            </select>
-          </div>
-
-          <div className="lm-scroll-x">
-            {allFilterCats.map((c) => (
-              <button key={c.id} type="button" onClick={() => toggleCat(c.id)} className={`lm-chip ${categories.includes(c.id) ? 'is-active' : ''}`}>
-                <span className="w-2 h-2 rounded-full" style={{ background: categories.includes(c.id) ? '#041108' : c.color }} />
-                {c.shortLabel}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            {[['all', 'All scopes'], ['daily', 'Daily allowance only'], ['excluded', 'Bills / excluded only']].map(([v, l]) => (
-              <button key={v} type="button" onClick={() => { setScopeFlag(v); setPage(1) }} className={`lm-chip ${scopeFlag === v ? 'is-active' : ''}`}>{l}</button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Filter Summary Strip */}
-      <section className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        <div className="lm-card py-3 px-4">
-          <div className="text-[11px] text-zinc-400">Matches</div>
-          <div className="text-lg font-bold text-white num">{stats.count}</div>
-        </div>
-        <div className="lm-card py-3 px-4">
-          <div className="text-[11px] text-zinc-400">Spent</div>
-          <div className="text-lg font-bold text-white num">{formatMoney(stats.spent)}</div>
-        </div>
-        <div className="lm-card py-3 px-4">
-          <div className="text-[11px] text-zinc-400">Received</div>
-          <div className="text-lg font-bold text-emerald-400 num">{formatMoney(stats.received)}</div>
-        </div>
-        <div className="lm-card py-3 px-4">
-          <div className="text-[11px] text-zinc-400">Average</div>
-          <div className="text-lg font-bold text-white num">{formatMoney(stats.avg)}</div>
-        </div>
-      </section>
-
-      {/* Paginated Grouped Timeline */}
-      <section className="lm-card space-y-4">
+      {/* Transactions immediately above the fold */}
+      <section className="lm-card space-y-3">
         {loading ? (
-          <div className="py-10 text-center text-xs text-zinc-500">Loading history…</div>
+          <div className="py-8 text-center text-xs text-slate-400">Loading history…</div>
         ) : grouped.length === 0 ? (
-          <div className="py-10 text-center text-xs text-zinc-500">No transactions match these filters.</div>
+          <div className="py-8 text-center space-y-2">
+            <p className="text-xs text-slate-400">No transactions match.</p>
+            {activeCount > 0 && <button type="button" onClick={() => { setFilters(EMPTY_FILTERS); setPage(1) }} className="lm-chip">Reset filters</button>}
+          </div>
         ) : (
           grouped.map((g) => (
-            <div key={g.date} className="space-y-1">
-              <div className="flex items-center justify-between px-2 pb-1 border-b border-white/[0.06]">
-                <span className="text-xs font-bold text-zinc-300">
-                  {new Date(`${g.date}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+            <div key={g.date} className="space-y-0.5">
+              <div className="flex items-center justify-between px-1 pb-1 border-b border-white/[0.06]">
+                <span className="text-[11px] font-bold text-slate-300">
+                  {new Date(`${g.date}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}
                 </span>
-                <span className={`text-xs font-bold num ${g.total >= 0 ? 'text-emerald-400' : 'text-zinc-400'}`}>
+                <span className={`text-[11px] font-bold num ${g.total >= 0 ? 'text-emerald-400' : 'text-slate-400'}`}>
                   {g.total >= 0 ? '+' : ''}{formatMoney(g.total)}
                 </span>
               </div>
@@ -359,15 +259,14 @@ export default function HistoryPage() {
                     style={{ cursor: isBiz ? 'default' : 'pointer' }}
                   >
                     <div className="lm-tx-icon" style={{ background: `${cat.color || '#64748b'}24` }}>
-                      <CategoryIcon name={cat.icon} size={16} color={cat.color} />
+                      <CategoryIcon name={cat.icon} size={15} color={cat.color} />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="text-sm font-semibold text-white truncate">{cleanDesc(row) || cat.shortLabel || cat.label}</div>
-                      <div className="text-[11px] text-zinc-400 flex items-center gap-1.5 mt-0.5 flex-wrap">
+                      <div className="text-[11px] text-slate-400 flex items-center gap-1.5 truncate">
                         <span>{cat.shortLabel || cat.label}</span>
-                        {isBiz && <span className="lm-badge lm-badge-accent">Business</span>}
+                        {isBiz && <span className="lm-badge lm-badge-accent">Biz</span>}
                         {row.payment_mode && <span className="lm-badge">{formatPaymentMode(row.payment_mode)}</span>}
-                        {row.source && row.source !== 'manual' && <span className="lm-badge">{row.source.replace('_', ' ')}</span>}
                       </div>
                     </div>
                     <div className={`text-sm font-bold num shrink-0 ${row._inc ? 'text-emerald-400' : 'text-white'}`}>
@@ -380,20 +279,28 @@ export default function HistoryPage() {
           ))
         )}
 
-        {/* Pagination Controls */}
         {totalPages > 1 && (
-          <div className="flex items-center justify-between pt-3 border-t border-white/[0.06]">
-            <button type="button" disabled={curPage <= 1} onClick={() => setPage((p) => p - 1)} className="lm-btn-ghost disabled:opacity-40">
+          <div className="flex items-center justify-between pt-2 border-t border-white/[0.06]">
+            <button type="button" disabled={curPage <= 1} onClick={() => setPage((p) => p - 1)} className="lm-btn-ghost py-1.5 px-3 disabled:opacity-40">
               <ChevronLeft size={14} /> Prev
             </button>
-            <span className="text-xs text-zinc-400 num">Page {curPage} of {totalPages}</span>
-            <button type="button" disabled={curPage >= totalPages} onClick={() => setPage((p) => p + 1)} className="lm-btn-ghost disabled:opacity-40">
+            <span className="text-xs text-slate-400 num">{curPage} / {totalPages}</span>
+            <button type="button" disabled={curPage >= totalPages} onClick={() => setPage((p) => p + 1)} className="lm-btn-ghost py-1.5 px-3 disabled:opacity-40">
               Next <ChevronRight size={14} />
             </button>
           </div>
         )}
       </section>
 
+      <FilterSheet
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        filters={filters}
+        onChange={updateFilters}
+        onReset={() => { setFilters(EMPTY_FILTERS); setPage(1) }}
+        monthsAvailable={monthsAvailable}
+        customCats={customCats}
+      />
       <EditExpenseSheet row={editingRow} open={!!editingRow} onClose={() => setEditingRow(null)} userId={user?.id} customCats={customCats} accounts={accounts} onChanged={loadAll} />
     </div>
   )

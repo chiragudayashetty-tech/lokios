@@ -1,50 +1,36 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { Plus, Trash2, ChevronDown, Zap } from 'lucide-react'
+import Link from 'next/link'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Plus, Trash2, ChevronDown } from 'lucide-react'
 import BudgetModeSwitch from '@/components/budget/BudgetModeSwitch'
 import SubscriptionsPanel from '@/components/budget/SubscriptionsPanel'
 import { useOSSlice } from '@/lib/context/OSContext'
-import Tap from '@/components/ui/Tap'
 import { getLocalDateStr } from '@/lib/utils/dates'
+import { fetchBudgetLogs } from '@/lib/utils/budget'
+import { formatMoney } from '@/lib/utils/money'
 import { hapticSuccess, hapticTap } from '@/lib/utils/celebrate'
 import {
-  BIZ_CATEGORIES,
-  bizCategory,
-  fetchBusinessExpenses,
-  addBusinessExpense,
-  deleteBusinessExpense,
-  monthSummary,
-  monthKey,
-  monthLabel,
+  BIZ_CATEGORIES, bizCategory, fetchBusinessExpenses,
+  addBusinessExpense, deleteBusinessExpense, monthSummary, monthKey, monthLabel,
 } from '@/lib/utils/businessExpenses'
 
 function Accordion({ id, openId, setOpenId, title, right, children }) {
   const isOpen = openId === id
   return (
-    <div className="opal-3d-card overflow-hidden">
-      <button
-        type="button"
-        onClick={() => { hapticTap(); setOpenId(isOpen ? null : id) }}
-        className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left"
-      >
-        <span className="text-sm font-semibold text-[#f2ece4]">{title}</span>
+    <div className="lm-card p-0 overflow-hidden">
+      <button type="button" onClick={() => { hapticTap(); setOpenId(isOpen ? null : id) }} className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left bg-transparent border-0 cursor-pointer">
+        <span className="text-sm font-semibold text-white">{title}</span>
         <span className="flex items-center gap-2">
-          {right !== undefined && <span className="text-xs font-mono text-[#838c87]">{right}</span>}
-          <ChevronDown size={15} className={`text-[#838c87] transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+          {right !== undefined && <span className="text-xs text-slate-400 num">{right}</span>}
+          <ChevronDown size={15} className={`text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
         </span>
       </button>
       <AnimatePresence initial={false}>
         {isOpen && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="overflow-hidden border-t border-white/[0.06]"
-          >
-            <div className="p-4">{children}</div>
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-t border-white/[0.06]">
+            <div className="p-3.5">{children}</div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -58,174 +44,134 @@ export default function BusinessPage() {
   const thisMonth = monthKey()
 
   const [rows, setRows] = useState([])
+  const [revRows, setRevRows] = useState([])
   const [error, setError] = useState('')
-  const [openId, setOpenId] = useState(null)
+  const [openId, setOpenId] = useState('entries')
   const [amount, setAmount] = useState('')
-  const [category, setCategory] = useState(BIZ_CATEGORIES[0]?.id || 'other')
+  const [category, setCategory] = useState(BIZ_CATEGORIES[0]?.id || 'software')
   const [vendor, setVendor] = useState('')
   const [saving, setSaving] = useState(false)
 
   const reload = async () => {
     if (!user?.id) return
-    const res = await fetchBusinessExpenses(user.id)
+    const [res, logs] = await Promise.all([fetchBusinessExpenses(user.id), fetchBudgetLogs(user.id)])
     setError(res.error ? `Could not load: ${res.error.message}` : '')
     if (!res.error) setRows(res.rows)
+    setRevRows((logs || []).filter((r) => r.tx_type === 'income' && (r.source === 'razorpay_webhook' || (r.tags || []).includes('business'))))
   }
 
   useEffect(() => {
     if (!user?.id) return
     let active = true
-    fetchBusinessExpenses(user.id).then((res) => {
+    Promise.all([fetchBusinessExpenses(user.id), fetchBudgetLogs(user.id)]).then(([res, logs]) => {
       if (!active) return
       setError(res.error ? `Could not load: ${res.error.message}` : '')
       if (!res.error) setRows(res.rows)
+      setRevRows((logs || []).filter((r) => r.tx_type === 'income' && (r.source === 'razorpay_webhook' || (r.tags || []).includes('business'))))
     }).catch(() => {})
     return () => { active = false }
   }, [user])
 
   const summary = useMemo(() => monthSummary(rows, thisMonth), [rows, thisMonth])
+  const monthRevenue = useMemo(() => revRows.filter((r) => String(r.date || '').startsWith(thisMonth)).reduce((s, r) => s + (Number(r.amount) || 0), 0), [revRows, thisMonth])
 
   const handleAdd = async (e) => {
     e.preventDefault()
     if (!user?.id || !amount || saving) return
     setSaving(true)
     try {
-      const res = await addBusinessExpense(user.id, {
-        amount,
-        category,
-        vendor,
-        date: today,
-      })
+      const res = await addBusinessExpense(user.id, { amount, category, vendor, date: today })
       setError(res.error ? `Not saved: ${res.error.message}` : '')
-      if (!res.error) {
-        hapticSuccess()
-        setAmount('')
-        setVendor('')
-        await reload()
-      }
-    } finally {
-      setSaving(false)
-    }
+      if (!res.error) { hapticSuccess(); setAmount(''); setVendor(''); await reload() }
+    } finally { setSaving(false) }
   }
 
   const handleDelete = async (id) => {
     if (!user?.id) return
     const { error: e } = await deleteBusinessExpense(user.id, id)
-    setError(e ? `Not deleted: ${e.message}` : '')
-    if (e) return
+    if (e) { setError(e.message); return }
     setRows((prev) => prev.filter((r) => r.id !== id))
     hapticTap()
   }
 
   return (
-    <>
-      <div className="page-container" style={{ maxWidth: 660 }}>
+    <div className="page-container space-y-3.5">
+      <div className="flex items-center justify-between gap-2">
         <BudgetModeSwitch />
-
-        <section className="opal-3d-card opal-3d-card-accent p-5 mb-4 flex items-center justify-between gap-3">
-          <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-[#86c5a9]">
-              Business · {monthLabel(thisMonth)}
-            </div>
-            <div className="text-3xl font-bold text-[#f2ece4] tabular-nums mt-0.5">
-              ₹{Math.round(summary.total).toLocaleString('en-IN')}
-            </div>
-          </div>
-          <div className="text-right">
-            <div className="text-[11px] text-[#838c87]">Entries</div>
-            <div className="text-lg font-mono font-bold text-[#f2ece4]">{summary.count}</div>
-          </div>
-        </section>
-
-        <form onSubmit={handleAdd} className="opal-3d-card p-3.5 mb-4 space-y-2.5">
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              type="number"
-              inputMode="decimal"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="Amount (₹)"
-              className="rounded-xl bg-[#0d1112] border border-white/[0.1] px-3 py-2.5 text-sm text-[#f2ece4] font-mono placeholder:text-[#838c87] focus:outline-none focus:border-[#86c5a9]/60"
-            />
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="rounded-xl bg-[#0d1112] border border-white/[0.1] px-3 py-2.5 text-sm text-[#f2ece4] focus:outline-none focus:border-[#86c5a9]/60"
-            >
-              {BIZ_CATEGORIES.map((c) => (
-                <option key={c.id} value={c.id}>{c.label}</option>
-              ))}
-            </select>
-          </div>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={vendor}
-              onChange={(e) => setVendor(e.target.value)}
-              placeholder="Vendor / note (optional)"
-              className="flex-1 rounded-xl bg-[#0d1112] border border-white/[0.1] px-3 py-2.5 text-sm text-[#f2ece4] placeholder:text-[#838c87] focus:outline-none focus:border-[#86c5a9]/60"
-            />
-            <Tap disabled={!amount || saving} className="opal-3d-btn shrink-0" onTap={(e) => e.target.form.requestSubmit()}>
-              <Plus size={15} /> Add
-            </Tap>
-            <button type="submit" hidden />
-          </div>
-        </form>
-
-        {error && <p role="alert" className="text-rose-400 text-sm mb-3">{error}</p>}
-
-        <div className="space-y-2.5">
-          <Accordion id="entries" openId={openId} setOpenId={setOpenId} title="Recent expenses" right={summary.rows.length}>
-            {summary.rows.length === 0 ? (
-              <div className="text-xs text-[#838c87]">No business expenses this month.</div>
-            ) : (
-              <div className="divide-y divide-white/[0.06]">
-                {summary.rows.slice(0, 15).map((r) => (
-                  <div key={r.id} className="py-2 flex items-center justify-between gap-2 text-xs">
-                    <div className="min-w-0">
-                      <div className="text-[#f2ece4] font-medium truncate">{r.vendor || r.description || bizCategory(r.category).label}</div>
-                      <div className="text-[10px] text-[#838c87]">{r.date} · {bizCategory(r.category).label}</div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="font-mono font-bold text-[#f2ece4]">₹{Math.round(Number(r.amount) || 0)}</span>
-                      <button type="button" onClick={() => handleDelete(r.id)} className="text-[#838c87] hover:text-[#e07a7a]" aria-label="Delete expense">
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Accordion>
-
-          <Accordion id="cats" openId={openId} setOpenId={setOpenId} title="By category" right={summary.byCategory.length}>
-            {summary.byCategory.length === 0 ? (
-              <div className="text-xs text-[#838c87]">No data yet.</div>
-            ) : (
-              <div className="space-y-2.5">
-                {summary.byCategory.map((c) => {
-                  const pct = summary.total ? Math.round((c.amount / summary.total) * 100) : 0
-                  return (
-                    <div key={c.id} className="space-y-1">
-                      <div className="flex justify-between text-xs">
-                        <span className="text-[#f2ece4]">{c.label}</span>
-                        <span className="font-mono text-[#b9beb9]">₹{Math.round(c.amount)} ({pct}%)</span>
-                      </div>
-                      <div className="opal-xp-track">
-                        <div className="opal-xp-fill" style={{ width: `${Math.max(3, pct)}%` }} />
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </Accordion>
-
-          <Accordion id="bizsubs" openId={openId} setOpenId={setOpenId} title="Recurring subscriptions">
-            <SubscriptionsPanel userId={user?.id} scope="business" onLogged={reload} />
-          </Accordion>
-        </div>
+        <Link href="/accounts?tab=automations" className="lm-chip"><Zap size={12} /> Razorpay</Link>
       </div>
-    </>
+
+      {/* Compact Revenue vs Spend Hero */}
+      <section className="lm-card lm-card-accent grid grid-cols-3 gap-2 text-center">
+        <div>
+          <div className="text-[10px] uppercase tracking-wider text-slate-400">Revenue</div>
+          <div className="text-lg font-extrabold text-emerald-400 num">{formatMoney(monthRevenue)}</div>
+        </div>
+        <div>
+          <div className="text-[10px] uppercase tracking-wider text-slate-400">Spent</div>
+          <div className="text-lg font-extrabold text-white num">{formatMoney(summary.total)}</div>
+        </div>
+        <div>
+          <div className="text-[10px] uppercase tracking-wider text-slate-400">Net</div>
+          <div className={`text-lg font-extrabold num ${monthRevenue - summary.total >= 0 ? 'text-emerald-300' : 'text-rose-400'}`}>
+            {formatMoney(monthRevenue - summary.total)}
+          </div>
+        </div>
+      </section>
+
+      <form onSubmit={handleAdd} className="lm-card space-y-2">
+        <div className="grid grid-cols-2 gap-2">
+          <input type="number" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount (₹)" className="lm-input num" />
+          <select value={category} onChange={(e) => setCategory(e.target.value)} className="lm-select">
+            {BIZ_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+          </select>
+        </div>
+        <div className="flex gap-2">
+          <input type="text" value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="Vendor / note" className="lm-input flex-1" />
+          <button type="submit" disabled={!amount || saving} className="lm-btn-primary shrink-0"><Plus size={15} /> Add</button>
+        </div>
+      </form>
+
+      {error && <p role="alert" className="text-rose-400 text-xs">{error}</p>}
+
+      <div className="space-y-2.5">
+        <Accordion id="entries" openId={openId} setOpenId={setOpenId} title={`${monthLabel(thisMonth)} expenses`} right={summary.rows.length}>
+          {summary.rows.length === 0 ? <div className="text-xs text-slate-400">No business expenses this month.</div> : (
+            <div className="divide-y divide-white/[0.06]">
+              {summary.rows.slice(0, 12).map((r) => (
+                <div key={r.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <div className="text-white font-semibold truncate">{r.vendor || r.description || bizCategory(r.category).label}</div>
+                    <div className="text-[10px] text-slate-400">{r.date} · {bizCategory(r.category).label}</div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-bold num text-white">{formatMoney(r.amount)}</span>
+                    <button type="button" onClick={() => handleDelete(r.id)} className="text-slate-400 hover:text-rose-400 bg-transparent border-0 cursor-pointer" aria-label="Delete"><Trash2 size={13} /></button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Accordion>
+
+        <Accordion id="cats" openId={openId} setOpenId={setOpenId} title="By category" right={summary.byCategory.length}>
+          <div className="space-y-2">
+            {summary.byCategory.map((c) => {
+              const pct = summary.total ? Math.round((c.amount / summary.total) * 100) : 0
+              return (
+                <div key={c.id} className="space-y-1">
+                  <div className="flex justify-between text-xs"><span className="text-slate-200">{c.label}</span><span className="num text-slate-300">{formatMoney(c.amount)} ({pct}%)</span></div>
+                  <div className="lm-track" style={{ height: 5 }}><div className="lm-fill" style={{ width: `${Math.max(3, pct)}%` }} /></div>
+                </div>
+              )
+            })}
+          </div>
+        </Accordion>
+
+        <Accordion id="bizsubs" openId={openId} setOpenId={setOpenId} title="Recurring subscriptions">
+          <SubscriptionsPanel userId={user?.id} scope="business" onLogged={reload} />
+        </Accordion>
+      </div>
+    </div>
   )
 }

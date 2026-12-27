@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, ArrowUp, Mic, MicOff, Camera, FileSpreadsheet, SlidersHorizontal, Sparkles, Check, ChevronDown } from 'lucide-react'
+import { X, Mic, MicOff, Camera, FileSpreadsheet, SlidersHorizontal, Sparkles, Check, ChevronDown } from 'lucide-react'
 import Link from 'next/link'
 import { parseNaturalUtterance } from '@/lib/utils/nlpParser'
 import { BUDGET_CATEGORIES, addBudgetExpense, getCategoryById } from '@/lib/utils/budget'
@@ -13,11 +13,11 @@ import { formatMoney } from '@/lib/utils/money'
 import { hapticSuccess, hapticTap } from '@/lib/utils/celebrate'
 
 const VOICE_EXAMPLES = [
-  '"Maybe today I had a coffee for 450 rupees, paid through Google Pay"',
-  '"Coffee 250 and auto 120 via GPay"',
-  '"Swiggy lunch 420 yesterday"',
-  '"Received 25000 salary in bank"',
-  '"Short form: Coffee 450"',
+  'Maybe today I had a coffee for 450 rupees, paid through Google Pay',
+  'Coffee 250 and auto 120 via GPay',
+  'Swiggy lunch 420 yesterday',
+  'Received 25000 salary in bank',
+  'Business expense Vercel 2400 upi',
 ]
 
 export default function QuickAddSheet({ open, onClose, userId, onSaved, defaultLedger = 'personal' }) {
@@ -26,7 +26,7 @@ export default function QuickAddSheet({ open, onClose, userId, onSaved, defaultL
   const [manual, setManual] = useState(false)
   const [saving, setSaving] = useState(false)
   const [status, setStatus] = useState('')
-  const [aiMode, setAiMode] = useState('') // '' | 'ai' | 'local'
+  const [aiMode, setAiMode] = useState('')
   const [aiItems, setAiItems] = useState(null)
   const [listening, setListening] = useState(false)
   const [showTips, setShowTips] = useState(false)
@@ -59,7 +59,6 @@ export default function QuickAddSheet({ open, onClose, userId, onSaved, defaultL
     return () => { active = false }
   }, [open, userId])
 
-  // Instant zero-latency local extraction (drops fillers, splits multi-item speech)
   const localItems = useMemo(() => {
     if (!text.trim()) return []
     return parseNaturalUtterance(text, customCats)
@@ -68,7 +67,6 @@ export default function QuickAddSheet({ open, onClose, userId, onSaved, defaultL
   const previewItems = aiItems?.length ? aiItems : localItems
   const primaryItem = previewItems[0] || null
 
-  // Refine a finished voice transcript through /api/ai/parse (uses Gemini AI if configured)
   const refineWithAI = async (utterance) => {
     const clean = String(utterance || '').trim()
     if (!clean) return
@@ -83,7 +81,7 @@ export default function QuickAddSheet({ open, onClose, userId, onSaved, defaultL
       if (json.mode === 'ai' && Array.isArray(json.items) && json.items.length > 0) {
         setAiItems(json.items)
         setAiMode('ai')
-        setStatus('Smart AI cleaned up your speech — tap Save!')
+        setStatus('AI cleaned up your speech — tap Save!')
       } else {
         setAiMode('local')
       }
@@ -111,7 +109,7 @@ export default function QuickAddSheet({ open, onClose, userId, onSaved, defaultL
   const toggleVoice = () => {
     const SR = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition)
     if (!SR) {
-      setStatus('Voice input needs Chrome or Safari — you can still type casually above.')
+      setStatus('Voice input needs Chrome or Safari — type below or use iPhone dictation mic on your keyboard.')
       return
     }
     if (listening && recRef.current) {
@@ -134,17 +132,15 @@ export default function QuickAddSheet({ open, onClose, userId, onSaved, defaultL
     }
     rec.onend = () => {
       setListening(false)
-      if (latestTranscriptRef.current.trim()) {
-        refineWithAI(latestTranscriptRef.current)
-      }
+      if (latestTranscriptRef.current.trim()) refineWithAI(latestTranscriptRef.current)
     }
     rec.onerror = () => {
       setListening(false)
-      setStatus('Mic stopped — check microphone permission in your browser.')
+      setStatus('Mic stopped — check microphone permission or use your keyboard mic.')
     }
     recRef.current = rec
     setListening(true)
-    setStatus('Listening… speak naturally like "today I had coffee for 450 via GPay"')
+    setStatus('Listening… speak naturally')
     rec.start()
   }
 
@@ -168,7 +164,7 @@ export default function QuickAddSheet({ open, onClose, userId, onSaved, defaultL
           setStatus(`Extracted ${items.length} payment${items.length > 1 ? 's' : ''} — tap Save!`)
           return
         }
-        setStatus(json.message || 'Add GEMINI_API_KEY in Vercel for automatic image OCR, or speak/type below.')
+        setStatus(json.message || 'Add GEMINI_API_KEY in Vercel for image OCR, or speak/type above.')
         setManual(true)
       } catch {
         setStatus('Could not scan image — enter details below.')
@@ -187,7 +183,7 @@ export default function QuickAddSheet({ open, onClose, userId, onSaved, defaultL
       : previewItems.filter((it) => Number(it.amount) > 0)
 
     if (!toSave.length) {
-      setStatus('Say or type an amount — e.g. "had coffee for 450 via Google Pay"')
+      setStatus('Include an amount — e.g. "coffee for 450 via GPay"')
       return
     }
 
@@ -253,133 +249,108 @@ export default function QuickAddSheet({ open, onClose, userId, onSaved, defaultL
         <motion.div className="lm-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
           <motion.div
             className="lm-sheet"
-            initial={{ y: 40, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 40, opacity: 0 }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            initial={{ opacity: 0, scale: 0.97 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.97 }}
+            transition={{ duration: 0.16 }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between mb-4">
+            {/* Header */}
+            <div className="flex items-center justify-between gap-2 mb-3">
               <div className="flex items-center gap-2.5">
-                <button type="button" onClick={onClose} className="w-8 h-8 rounded-full bg-white/[0.08] grid place-items-center text-zinc-200 border-0 cursor-pointer" aria-label="Close">
+                <button type="button" onClick={onClose} className="w-8 h-8 rounded-full bg-white/[0.08] grid place-items-center text-slate-200 border-0 cursor-pointer" aria-label="Close">
                   <X size={16} />
                 </button>
                 <h2 className="text-base font-bold text-white">Smart Add</h2>
               </div>
               <div className="lm-seg">
-                <button type="button" onClick={() => setLedger('personal')} className={`lm-seg-btn ${ledger === 'personal' ? 'is-active' : ''}`} style={{ padding: '5px 11px', fontSize: '0.74rem' }}>Personal</button>
-                <button type="button" onClick={() => setLedger('business')} className={`lm-seg-btn ${ledger === 'business' ? 'is-active' : ''}`} style={{ padding: '5px 11px', fontSize: '0.74rem' }}>Business</button>
+                <button type="button" onClick={() => setLedger('personal')} className={`lm-seg-btn ${ledger === 'personal' ? 'is-active' : ''}`} style={{ padding: '4px 11px', fontSize: '0.73rem' }}>Personal</button>
+                <button type="button" onClick={() => setLedger('business')} className={`lm-seg-btn ${ledger === 'business' ? 'is-active' : ''}`} style={{ padding: '4px 11px', fontSize: '0.73rem' }}>Business</button>
               </div>
             </div>
 
-            {/* Clean Extracted Preview — ALL fillers stripped! */}
-            {hasValidPreview && (
-              <div className="mb-3 space-y-2">
-                {previewItems.filter((i) => Number(i.amount) > 0).map((it, idx) => {
-                  const cat = getCategoryById(it.category, customCats)
-                  return (
-                    <div key={`${it.merchant}-${it.amount}-${idx}`} className="p-3.5 rounded-2xl border border-[var(--lm-accent)]/35 bg-[#161d28] flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <Sparkles size={14} style={{ color: 'var(--lm-accent-soft)' }} className="shrink-0" />
-                          <span className="text-sm font-bold text-white truncate">{it.merchant}</span>
-                          {aiMode === 'ai' && <span className="lm-badge lm-badge-accent">AI</span>}
-                        </div>
-                        <div className="text-xs text-slate-300 mt-0.5 flex items-center gap-1.5 flex-wrap">
-                          <span>{cat?.shortLabel || it.category}</span>
-                          <span>·</span>
-                          <span>{PAYMENT_MODE_LABELS[it.payment_mode] || it.payment_mode?.toUpperCase()}</span>
-                          <span>·</span>
-                          <span className={it.tx_type === 'income' ? 'text-emerald-400 font-semibold' : ''}>
-                            {it.tx_type === 'income' ? 'Received' : 'Spent'}
-                          </span>
-                          {it.ledger === 'business' && <span className="lm-badge lm-badge-accent">Business</span>}
-                        </div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <div className={`text-lg font-extrabold num ${it.tx_type === 'income' ? 'text-emerald-400' : 'text-white'}`}>
-                          {it.tx_type === 'income' ? '+' : ''}{formatMoney(it.amount)}
-                        </div>
-                        <div className="text-[11px] text-slate-400">{it.dateLabel || it.date}</div>
-                      </div>
-                    </div>
-                  )
-                })}
-                <p className="text-[11px] text-slate-400 px-1">Filler words automatically removed. Only the clean item & amount are saved.</p>
-              </div>
-            )}
-
             <form onSubmit={submit} className="space-y-3">
-              {/* Big, effortless Smart Voice + Text Bar */}
-              <div className={`flex items-center gap-2 rounded-2xl bg-[#161d28] border px-3 py-2.5 transition-all ${listening ? 'border-rose-400 shadow-[0_0_0_3px_rgba(251,113,133,0.2)]' : 'border-white/[0.12] focus-within:border-[var(--lm-accent)]'}`}>
-                <button
-                  type="button"
-                  onClick={toggleVoice}
-                  className={`w-10 h-10 rounded-full grid place-items-center shrink-0 border-0 cursor-pointer transition-all ${listening ? 'bg-rose-500 text-white animate-pulse' : ''}`}
-                  style={listening ? undefined : { background: 'rgba(52, 211, 153, 0.16)', color: 'var(--lm-accent-soft)' }}
-                  title="Tap to speak naturally"
-                  aria-label="Smart voice input"
-                >
-                  {listening ? <MicOff size={18} /> : <Mic size={18} />}
-                </button>
-                <input
-                  type="text"
-                  value={text}
-                  onChange={(e) => { setText(e.target.value); setAiItems(null); setAiMode(''); setManual(false) }}
-                  placeholder='Speak or type: "had coffee for 450 via GPay"'
-                  autoFocus
-                  className="flex-1 bg-transparent border-0 text-sm text-white placeholder:text-slate-400 outline-none min-w-0"
-                />
-                <button type="button" onClick={() => fileRef.current?.click()} className="p-2 rounded-xl text-slate-300 hover:text-white bg-transparent border-0 cursor-pointer" title="Scan payment screenshot" aria-label="Scan screenshot">
-                  <Camera size={18} />
-                </button>
-                <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleImagePick} />
-                <Link href="/accounts?tab=capture" onClick={onClose} className="p-2 rounded-xl text-slate-300 hover:text-white" title="Import bank statement">
-                  <FileSpreadsheet size={18} />
-                </Link>
-                <button
-                  type="submit"
-                  disabled={saving || (!hasValidPreview && !form.amount)}
-                  className="w-10 h-10 rounded-full grid place-items-center shrink-0 border-0 cursor-pointer disabled:opacity-40"
-                  style={{ background: 'var(--lm-accent)', color: '#03150d' }}
-                  aria-label="Save transaction"
-                >
-                  {hasValidPreview ? <Check size={19} strokeWidth={2.8} /> : <ArrowUp size={18} strokeWidth={2.6} />}
-                </button>
-              </div>
+              {/* HUGE full-width multi-line textarea — ZERO icon overlap, keyboard safe! */}
+              {!manual && (
+                <div className="space-y-2.5">
+                  <textarea
+                    rows={3}
+                    value={text}
+                    onChange={(e) => { setText(e.target.value); setAiItems(null); setAiMode('') }}
+                    placeholder={'Type or speak naturally:\n"Maybe today I had a coffee for 450 rupees, paid through Google Pay"'}
+                    autoFocus
+                    className={`lm-textarea ${listening ? 'border-rose-400' : ''}`}
+                    style={{ minHeight: 100, resize: 'none' }}
+                  />
 
-              <div className="flex items-center justify-between gap-2">
-                <button type="button" onClick={() => setShowTips((v) => !v)} className="text-xs text-slate-300 flex items-center gap-1 bg-transparent border-0 cursor-pointer p-0">
-                  Talk naturally — examples <ChevronDown size={13} className={`transition-transform ${showTips ? 'rotate-180' : ''}`} />
-                </button>
-                <button type="button" onClick={openDetails} className="lm-chip shrink-0" style={{ padding: '5px 11px', fontSize: '0.72rem' }}>
-                  <SlidersHorizontal size={12} /> {manual ? 'Voice / Text' : 'Edit fields'}
-                </button>
-              </div>
-
-              {showTips && (
-                <div className="p-3 rounded-2xl bg-white/[0.04] border border-white/[0.08] space-y-1.5">
-                  {VOICE_EXAMPLES.map((ex) => (
+                  {/* Clean Action Toolbar BELOW textarea (no icons covering text!) */}
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={toggleVoice}
+                        className={`lm-btn-ghost py-2 px-3 ${listening ? 'border-rose-400 text-rose-300' : ''}`}
+                      >
+                        {listening ? <MicOff size={16} /> : <Mic size={16} style={{ color: 'var(--lm-accent-soft)' }} />}
+                        <span>{listening ? 'Stop' : 'Speak'}</span>
+                      </button>
+                      <button type="button" onClick={() => fileRef.current?.click()} className="lm-circle-btn" aria-label="Scan screenshot" title="Scan screenshot">
+                        <Camera size={16} />
+                      </button>
+                      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleImagePick} />
+                      <Link href="/accounts?tab=capture" onClick={onClose} className="lm-circle-btn" title="Import CSV / SMS" aria-label="Import CSV or SMS">
+                        <FileSpreadsheet size={16} />
+                      </Link>
+                      <button type="button" onClick={openDetails} className="lm-circle-btn" title="Manual fields" aria-label="Manual fields">
+                        <SlidersHorizontal size={16} />
+                      </button>
+                    </div>
                     <button
-                      key={ex}
-                      type="button"
-                      onClick={() => {
-                        hapticTap()
-                        const cleaned = ex.replace(/^Short form:\s*/i, '').replace(/^"|"$/g, '')
-                        setText(cleaned)
-                        setAiItems(null)
-                        setManual(false)
-                      }}
-                      className="block w-full text-left text-xs text-slate-200 hover:text-white py-1 bg-transparent border-0 cursor-pointer"
+                      type="submit"
+                      disabled={saving || !hasValidPreview}
+                      className="lm-btn-primary py-2 px-5"
                     >
-                      {ex}
+                      <Check size={16} strokeWidth={2.6} />
+                      <span>{saving ? 'Saving…' : previewItems.length > 1 ? `Save ${previewItems.length}` : 'Save'}</span>
                     </button>
-                  ))}
+                  </div>
                 </div>
               )}
 
+              {/* Live Extracted Preview Cards */}
+              {hasValidPreview && (
+                <div className="space-y-2">
+                  {previewItems.filter((i) => Number(i.amount) > 0).map((it, idx) => {
+                    const cat = getCategoryById(it.category, customCats)
+                    return (
+                      <div key={`${it.merchant}-${it.amount}-${idx}`} className="p-3 rounded-2xl border border-[var(--lm-accent)]/40 bg-[#161d28] flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <Sparkles size={13} style={{ color: 'var(--lm-accent-soft)' }} className="shrink-0" />
+                            <span className="text-sm font-bold text-white truncate">{it.merchant}</span>
+                            {aiMode === 'ai' && <span className="lm-badge lm-badge-accent">AI</span>}
+                          </div>
+                          <div className="text-xs text-slate-300 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                            <span>{cat?.shortLabel || it.category}</span>
+                            <span>·</span>
+                            <span>{PAYMENT_MODE_LABELS[it.payment_mode] || it.payment_mode?.toUpperCase()}</span>
+                            <span>·</span>
+                            <span>{it.dateLabel || it.date}</span>
+                            {it.ledger === 'business' && <span className="lm-badge lm-badge-accent">Business</span>}
+                          </div>
+                        </div>
+                        <div className={`text-base font-extrabold num shrink-0 ${it.tx_type === 'income' ? 'text-emerald-400' : 'text-white'}`}>
+                          {it.tx_type === 'income' ? '+' : ''}{formatMoney(it.amount)}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+
+              {/* Manual Form */}
               {manual && (
-                <div className="space-y-2.5 pt-2 border-t border-white/[0.08]">
+                <div className="space-y-2.5">
                   <div className="lm-seg w-full">
                     {['expense', 'income', 'transfer'].map((t) => (
                       <button key={t} type="button" onClick={() => setForm((f) => ({ ...f, tx_type: t, category: t === 'income' ? 'income' : f.category }))} className={`lm-seg-btn flex-1 capitalize ${form.tx_type === t ? 'is-active' : ''}`}>
@@ -414,12 +385,32 @@ export default function QuickAddSheet({ open, onClose, userId, onSaved, defaultL
                   {ledger === 'personal' && form.tx_type === 'expense' && (
                     <label className="flex items-center gap-2 text-xs text-slate-300">
                       <input type="checkbox" checked={form.exclude_daily} onChange={(e) => setForm((f) => ({ ...f, exclude_daily: e.target.checked }))} />
-                      Exclude from daily spend limit (count in monthly bills)
+                      Exclude from daily spend limit
                     </label>
                   )}
-                  <button type="submit" disabled={saving || !form.amount} className="lm-btn-primary w-full">
-                    {saving ? 'Saving…' : 'Save payment'}
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => setManual(false)} className="lm-btn-ghost">Back to voice</button>
+                    <button type="submit" disabled={saving || !form.amount} className="lm-btn-primary flex-1">
+                      {saving ? 'Saving…' : 'Save payment'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {!manual && (
+                <div>
+                  <button type="button" onClick={() => setShowTips((v) => !v)} className="text-xs text-slate-400 flex items-center gap-1 bg-transparent border-0 cursor-pointer p-0">
+                    Examples <ChevronDown size={13} className={`transition-transform ${showTips ? 'rotate-180' : ''}`} />
                   </button>
+                  {showTips && (
+                    <div className="mt-2 p-2.5 rounded-2xl bg-white/[0.04] border border-white/[0.08] space-y-1">
+                      {VOICE_EXAMPLES.map((ex) => (
+                        <button key={ex} type="button" onClick={() => { hapticTap(); setText(ex); setAiItems(null) }} className="block w-full text-left text-xs text-slate-200 py-1 bg-transparent border-0 cursor-pointer">
+                          “{ex}”
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 

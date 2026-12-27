@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Search, Palette, ChevronRight, ArrowUpRight, Sparkles, CalendarClock } from 'lucide-react'
+import { Search, Palette, SlidersHorizontal, ChevronRight, ArrowUpRight, Sparkles } from 'lucide-react'
 import { useOSSlice } from '@/lib/context/OSContext'
 import { useSettings } from '@/lib/hooks/useSettings'
 import { getLocalDateStr } from '@/lib/utils/dates'
@@ -15,13 +15,14 @@ import { createClient } from '@/lib/supabase/client'
 import BudgetModeSwitch from '@/components/budget/BudgetModeSwitch'
 import CustomizeDrawer from '@/components/budget/CustomizeDrawer'
 import EditExpenseSheet from '@/components/budget/EditExpenseSheet'
+import FilterSheet from '@/components/budget/FilterSheet'
 import CategoryIcon from '@/components/budget/CategoryIcon'
 
 function DayRing({ ring, selected, onClick }) {
-  const r = 17
+  const r = 15
   const circ = 2 * Math.PI * r
   const offset = circ * (1 - Math.max(0, Math.min(1, ring.pct)))
-  const stroke = ring.over ? '#f43f5e' : ring.pct > 0 ? 'var(--lm-accent)' : 'rgba(255,255,255,0.12)'
+  const stroke = ring.over ? '#fb7185' : ring.pct > 0 ? 'var(--lm-accent)' : 'rgba(255,255,255,0.12)'
   return (
     <button
       type="button"
@@ -29,16 +30,21 @@ function DayRing({ ring, selected, onClick }) {
       className={`lm-ring-btn ${selected ? 'is-selected' : ''} ${ring.isToday ? 'is-today' : ''}`}
       aria-label={`${ring.date}: ${formatMoney(ring.spent)}`}
     >
-      <span className="lm-ring-letter text-[11px] font-semibold opacity-75">{ring.letter}</span>
-      <span className="relative w-10 h-10 grid place-items-center">
-        <svg width="40" height="40" viewBox="0 0 42 42" className="-rotate-90">
-          <circle cx="21" cy="21" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="3" />
-          <circle cx="21" cy="21" r={r} fill="none" stroke={stroke} strokeWidth="3" strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={offset} />
+      <span className="lm-ring-letter text-[10px] font-semibold opacity-80">{ring.letter}</span>
+      <span className="relative w-9 h-9 grid place-items-center">
+        <svg width="36" height="36" viewBox="0 0 38 38" className="-rotate-90">
+          <circle cx="19" cy="19" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="2.8" />
+          <circle cx="19" cy="19" r={r} fill="none" stroke={stroke} strokeWidth="2.8" strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={offset} />
         </svg>
         <span className="absolute text-[11px] font-bold num">{ring.dayNum}</span>
       </span>
     </button>
   )
+}
+
+const DEFAULT_FILTERS = {
+  txType: 'all', ledger: 'personal', month: 'all', dateFrom: '', dateTo: '',
+  minAmt: '', maxAmt: '', mode: 'all', categories: [], scopeFlag: 'all', sortBy: 'date_desc',
 }
 
 export default function BudgetPage() {
@@ -56,7 +62,9 @@ export default function BudgetPage() {
   const [loading, setLoading] = useState(true)
 
   const [selectedDate, setSelectedDate] = useState(today)
-  const [feedFilter, setFeedFilter] = useState('all') // all | spent | received | bills
+  const [quickTab, setQuickTab] = useState('today') // today | spent | received
+  const [filters, setFilters] = useState(DEFAULT_FILTERS)
+  const [filterOpen, setFilterOpen] = useState(false)
   const [customizeOpen, setCustomizeOpen] = useState(false)
   const [editingRow, setEditingRow] = useState(null)
 
@@ -100,6 +108,7 @@ export default function BudgetPage() {
     }).catch(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [user])
+
   useEffect(() => {
     const h = () => loadAll()
     window.addEventListener('lokios:money-changed', h)
@@ -115,15 +124,46 @@ export default function BudgetPage() {
   const catData = useMemo(() => buildCategoryBreakdown(logs, thisMonth, customCats, catBudgets), [logs, thisMonth, customCats, catBudgets])
   const insights = useMemo(() => generateInsights({ logs, bizLogs, subs, accounts, settings, today }), [logs, bizLogs, subs, accounts, settings, today])
 
-  const selectedDayRows = useMemo(() => {
-    return logs.filter((r) => {
-      if (r.date !== selectedDate) return false
-      if (feedFilter === 'spent') return !isIncome(r) && !isTransfer(r)
-      if (feedFilter === 'received') return isIncome(r)
-      if (feedFilter === 'bills') return r.category === 'subscriptions' || r.category === 'utilities' || isExcludedFromDaily(r)
+  const activeFilterCount = useMemo(() => {
+    let n = 0
+    if (filters.txType !== 'all') n++
+    if (filters.month !== 'all') n++
+    if (filters.dateFrom || filters.dateTo) n++
+    if (filters.minAmt || filters.maxAmt) n++
+    if (filters.mode !== 'all') n++
+    if (filters.categories.length) n += filters.categories.length
+    if (filters.scopeFlag !== 'all') n++
+    return n
+  }, [filters])
+
+  const visibleRows = useMemo(() => {
+    const hasDrawerFilters = activeFilterCount > 0
+    let list = logs.filter((r) => {
+      if (hasDrawerFilters) {
+        if (filters.txType === 'income' && !isIncome(r)) return false
+        if (filters.txType === 'expense' && isIncome(r)) return false
+        if (filters.month !== 'all' && !String(r.date || '').startsWith(filters.month)) return false
+        if (filters.dateFrom && r.date < filters.dateFrom) return false
+        if (filters.dateTo && r.date > filters.dateTo) return false
+        if (filters.mode !== 'all' && String(r.payment_mode || '').toLowerCase() !== filters.mode) return false
+        if (filters.categories.length && !filters.categories.includes(r.category === 'utilities' ? 'subscriptions' : (r.category || 'other'))) return false
+        if (filters.scopeFlag === 'daily' && isExcludedFromDaily(r)) return false
+        if (filters.scopeFlag === 'excluded' && !isExcludedFromDaily(r)) return false
+        const amt = Number(r.amount) || 0
+        if (filters.minAmt && amt < Number(filters.minAmt)) return false
+        if (filters.maxAmt && amt > Number(filters.maxAmt)) return false
+        return true
+      }
+      if (quickTab === 'today') return r.date === selectedDate
+      if (quickTab === 'spent') return !isIncome(r) && !isTransfer(r)
+      if (quickTab === 'received') return isIncome(r)
       return true
     })
-  }, [logs, selectedDate, feedFilter])
+    if (filters.sortBy === 'amt_desc') list = [...list].sort((a, b) => Number(b.amount) - Number(a.amount))
+    if (filters.sortBy === 'amt_asc') list = [...list].sort((a, b) => Number(a.amount) - Number(b.amount))
+    if (filters.sortBy === 'date_asc') list = [...list].sort((a, b) => String(a.date).localeCompare(String(b.date)))
+    return list.slice(0, 8)
+  }, [logs, quickTab, selectedDate, filters, activeFilterCount])
 
   const selectedDaySpend = useMemo(() => {
     return logs
@@ -131,190 +171,159 @@ export default function BudgetPage() {
       .reduce((s, r) => s + (Number(r.amount) || 0), 0)
   }, [logs, selectedDate])
 
-  const recentFallback = useMemo(() => {
-    return logs.filter((r) => {
-      if (feedFilter === 'spent') return !isIncome(r) && !isTransfer(r)
-      if (feedFilter === 'received') return isIncome(r)
-      if (feedFilter === 'bills') return r.category === 'subscriptions' || r.category === 'utilities' || isExcludedFromDaily(r)
-      return true
-    }).slice(0, 6)
-  }, [logs, feedFilter])
+  const monthsAvailable = useMemo(() => {
+    const s = new Set()
+    for (const r of logs) if (r.date) s.add(String(r.date).slice(0, 7))
+    return [...s].sort().reverse()
+  }, [logs])
 
-  const upcomingBills = useMemo(() => {
-    return subs.filter((s) => s.active && s.next_charge_date).slice(0, 4)
-  }, [subs])
-
-  const bizMonthTotal = useMemo(() => {
-    return bizLogs.filter((r) => String(r.date || '').startsWith(thisMonth)).reduce((s, r) => s + (Number(r.amount) || 0), 0)
-  }, [bizLogs, thisMonth])
-
-  const prettyDate = new Date(`${selectedDate}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })
+  const prettyDate = new Date(`${selectedDate}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
   const monthName = new Date(`${thisMonth}-15T12:00:00`).toLocaleDateString('en-IN', { month: 'long' })
   const lastDayNum = new Date(Number(thisMonth.slice(0, 4)), Number(thisMonth.slice(5, 7)), 0).getDate()
 
   return (
-    <div className="page-container space-y-5">
-      {/* Top Bar */}
-      <header className="flex items-center justify-between gap-3">
-        <div>
-          <p className="text-xs font-medium text-zinc-400">{prettyDate}</p>
-          <div className="mt-1"><BudgetModeSwitch /></div>
-        </div>
+    <div className="page-container space-y-3.5">
+      {/* Compact Header */}
+      <header className="flex items-center justify-between gap-2">
+        <BudgetModeSwitch />
         <div className="flex items-center gap-2">
-          <Link href="/history" className="w-10 h-10 rounded-full bg-white/[0.06] border border-white/[0.08] grid place-items-center text-zinc-200 hover:bg-white/[0.1]" aria-label="Search history">
-            <Search size={17} />
+          <Link href="/history" className="lm-circle-btn" aria-label="Search history">
+            <Search size={16} />
           </Link>
-          <button type="button" onClick={() => setCustomizeOpen(true)} className="w-10 h-10 rounded-full bg-white/[0.06] border border-white/[0.08] grid place-items-center text-zinc-200 hover:bg-white/[0.1] cursor-pointer" aria-label="Customize dashboard">
-            <Palette size={17} />
+          <button type="button" onClick={() => setCustomizeOpen(true)} className="lm-circle-btn" aria-label="Customize theme">
+            <Palette size={16} />
           </button>
-          <Link href="/settings" className="w-10 h-10 rounded-full grid place-items-center text-xs font-extrabold text-black shrink-0" style={{ background: 'var(--lm-accent)' }} aria-label="Settings">
+          <Link href="/settings" className="lm-circle-btn text-xs font-extrabold border-0" style={{ background: 'var(--lm-accent)', color: '#03150d' }} aria-label="Settings">
             {(user?.email || 'L')[0].toUpperCase()}
           </Link>
         </div>
       </header>
 
-      {/* 7-day circular spend rings */}
+      {/* Compact 7-day spend rings */}
       {widgets.weekRings !== false && (
         <section className="lm-ring-strip" aria-label="Last 7 days spending">
           {weekRings.map((ring) => (
-            <DayRing key={ring.date} ring={ring} selected={selectedDate === ring.date} onClick={() => setSelectedDate(ring.date)} />
+            <DayRing key={ring.date} ring={ring} selected={selectedDate === ring.date} onClick={() => { setSelectedDate(ring.date); setQuickTab('today') }} />
           ))}
         </section>
       )}
 
-      {/* Hero Spending Card (AboutMoney OLED Style) */}
-      <section className="lm-card lm-card-accent space-y-4">
-        <div>
-          <p className="lm-hero-label">{selectedDate === today ? 'You spent today' : `Spent on ${selectedDate}`}</p>
-          <div className="flex items-baseline gap-3 mt-1 flex-wrap">
-            <h1 className="lm-hero-amount">{formatMoney(selectedDaySpend)}.</h1>
-            <span className="text-xs font-semibold" style={{ color: selectedDaySpend > dailyLimit ? '#fb7185' : 'var(--lm-accent-soft)' }}>
-              {selectedDaySpend > dailyLimit
-                ? `${formatMoney(selectedDaySpend - dailyLimit)} over daily limit`
-                : `${formatMoney(dailyLimit - selectedDaySpend)} left of ${formatMoney(dailyLimit)}`}
-            </span>
-          </div>
+      {/* Compact Hero Spending Card */}
+      <section className="lm-card lm-card-accent space-y-2.5">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="lm-hero-label">{selectedDate === today ? 'Spent today' : prettyDate}</span>
+          <span className="text-xs font-semibold num" style={{ color: selectedDaySpend > dailyLimit ? '#fb7185' : 'var(--lm-accent-soft)' }}>
+            {selectedDaySpend > dailyLimit
+              ? `${formatMoney(selectedDaySpend - dailyLimit)} over`
+              : `${formatMoney(dailyLimit - selectedDaySpend)} left`}
+          </span>
         </div>
+        <div className="lm-hero-amount">{formatMoney(selectedDaySpend)}</div>
 
         {widgets.paceBar !== false && (
-          <div className="space-y-2 pt-1">
+          <div className="space-y-1.5 pt-1">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-zinc-300 font-semibold">{monthName}</span>
-              <span className="num text-zinc-200 font-semibold">{formatMoney(pace.spentTotal)} <span className="text-zinc-500">of {formatMoney(monthlyBudget)}</span></span>
+              <span className="text-slate-300 font-semibold">{monthName}</span>
+              <span className="num text-white font-semibold">{formatMoney(pace.spentTotal)} <span className="text-slate-400 font-normal">/ {formatMoney(monthlyBudget)}</span></span>
             </div>
             <div className="lm-track">
-              <div
-                className={`lm-fill ${pace.pctUsed >= 100 ? 'lm-fill-danger' : pace.pctUsed >= 82 ? 'lm-fill-warn' : ''}`}
-                style={{ width: `${Math.max(2, pace.pctUsed)}%` }}
-              />
+              <div className={`lm-fill ${pace.pctUsed >= 100 ? 'lm-fill-danger' : pace.pctUsed >= 82 ? 'lm-fill-warn' : ''}`} style={{ width: `${Math.max(2, pace.pctUsed)}%` }} />
             </div>
-            <div className="flex flex-col gap-0.5 text-xs">
+            <div className="flex items-center justify-between text-[11px] gap-2 flex-wrap">
               <span style={{ color: pace.overBudget ? '#fb7185' : 'var(--lm-accent-soft)' }}>
-                {pace.overBudget
-                  ? `${formatMoney(Math.abs(pace.remainingBudget))} over your ${monthName} budget.`
-                  : `${formatMoney(pace.safePerDay)} a day keeps you under ${formatMoney(monthlyBudget)} till ${lastDayNum} ${monthName.slice(0, 3)}.`}
+                {pace.overBudget ? `${formatMoney(Math.abs(pace.remainingBudget))} over budget` : `${formatMoney(pace.safePerDay)}/day till ${lastDayNum} ${monthName.slice(0, 3)}`}
               </span>
-              {pace.incomeTotal > 0 && (
-                <span className="text-emerald-400/90 font-medium">{formatMoney(pace.incomeTotal)} came in this month.</span>
-              )}
+              {pace.incomeTotal > 0 && <span className="text-emerald-400 font-semibold">+{formatMoney(pace.incomeTotal)} in</span>}
             </div>
           </div>
         )}
       </section>
 
-      {/* Natural-language inline trigger */}
+      {/* Compact Smart Add trigger */}
       <button
         type="button"
         onClick={() => window.dispatchEvent(new CustomEvent('lokios:quickadd'))}
-        className="w-full lm-card lm-card-interactive flex items-center justify-between gap-3 py-3 px-4 cursor-pointer text-left"
+        className="w-full lm-card flex items-center gap-2.5 py-3 px-3.5 cursor-pointer text-left"
       >
-        <div className="flex items-center gap-2.5 text-sm text-zinc-400 min-w-0">
-          <Sparkles size={16} style={{ color: 'var(--lm-accent-soft)' }} className="shrink-0" />
-          <span className="truncate">Type like a text: &ldquo;Coffee 250 gpay&rdquo; or scan receipt…</span>
-        </div>
-        <span className="lm-badge lm-badge-accent shrink-0">⌘K</span>
+        <Sparkles size={16} style={{ color: 'var(--lm-accent-soft)' }} className="shrink-0" />
+        <span className="text-sm text-slate-300 truncate flex-1">Speak or type: &ldquo;coffee 450 via GPay&rdquo;…</span>
+        <span className="hidden lg:inline lm-badge lm-badge-accent">⌘K</span>
       </button>
 
-      {/* Smart Weekly Insights */}
+      {/* Horizontal Insights Strip (saves vertical scroll!) */}
       {widgets.insights !== false && insights.length > 0 && (
-        <section className="space-y-2">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-400">This week</h2>
-            <Link href="/insights" className="text-xs font-semibold flex items-center gap-0.5" style={{ color: 'var(--lm-accent-soft)' }}>
-              Insights <ChevronRight size={13} />
+        <div className="lm-scroll-x">
+          {insights.map((ins) => (
+            <Link key={ins.id} href={ins.href} className="lm-insight-card shrink-0 max-w-[270px]">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-white truncate">{ins.title}</div>
+                <div className="text-[11px] text-slate-400 truncate">{ins.sub}</div>
+              </div>
+              <span className={`lm-badge shrink-0 ${ins.tone === 'warn' ? 'lm-badge-warn' : 'lm-badge-accent'}`}>{ins.action}</span>
             </Link>
-          </div>
-          <div className="grid sm:grid-cols-2 gap-2">
-            {insights.map((ins) => (
-              <Link key={ins.id} href={ins.href} className="lm-insight-card">
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-white truncate">{ins.title}</div>
-                  <div className="text-[11px] text-zinc-400 mt-0.5 truncate">{ins.sub}</div>
-                </div>
-                <span className={`lm-badge shrink-0 ${ins.tone === 'warn' ? 'lm-badge-warn' : ins.tone === 'good' ? 'lm-badge-accent' : ''}`}>
-                  {ins.action}
-                </span>
-              </Link>
-            ))}
-          </div>
-        </section>
+          ))}
+        </div>
       )}
 
-      {/* Accounts Strip */}
-      {widgets.accountsStrip !== false && accounts.length > 0 && (
-        <section className="space-y-2">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-400">Accounts & UPI</h2>
-            <Link href="/accounts" className="text-xs text-zinc-400 hover:text-white flex items-center gap-0.5">Manage <ChevronRight size={13} /></Link>
-          </div>
-          <div className="lm-scroll-x">
-            {accounts.map((a) => (
-              <Link key={a.id} href="/accounts" className="lm-card shrink-0 py-3 px-4 min-w-[150px] hover:border-white/20 no-underline">
-                <div className="text-[11px] text-zinc-400 flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full" style={{ background: a.color || 'var(--lm-accent)' }} />
-                  <span className="truncate">{a.name}</span>
-                </div>
-                <div className="text-sm font-bold text-white num mt-1">{formatMoney(a.balance)}</div>
-                <div className="text-[10px] text-zinc-500 uppercase mt-0.5">{a.type.replace('_', ' ')}{a.last4 ? ` · •${a.last4}` : ''}</div>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Filtered Activity Timeline */}
-      <section className="lm-card space-y-3">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
+      {/* Activity Feed — Today / Spent / Received + Compact Filter Circle */}
+      <section className="lm-card space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
           <div className="lm-seg">
-            {[['all', 'All'], ['spent', 'Spent'], ['received', 'Received'], ['bills', 'Bills']].map(([id, label]) => (
-              <button key={id} type="button" onClick={() => setFeedFilter(id)} className={`lm-seg-btn ${feedFilter === id ? 'is-active' : ''}`} style={{ padding: '5px 12px', fontSize: '0.74rem' }}>
+            {[['today', 'Today'], ['spent', 'Spent'], ['received', 'Received']].map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => { setQuickTab(id); setFilters(DEFAULT_FILTERS) }}
+                className={`lm-seg-btn ${activeFilterCount === 0 && quickTab === id ? 'is-active' : ''}`}
+                style={{ padding: '5px 12px', fontSize: '0.75rem' }}
+              >
                 {label}
               </button>
             ))}
           </div>
-          <Link href="/history" className="text-xs font-semibold flex items-center gap-1" style={{ color: 'var(--lm-accent-soft)' }}>
-            Full history & filters <ArrowUpRight size={13} />
-          </Link>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setFilterOpen(true)}
+              className={`lm-circle-btn ${activeFilterCount > 0 ? 'is-active' : ''}`}
+              aria-label="Open filters"
+            >
+              <SlidersHorizontal size={15} />
+              {activeFilterCount > 0 && <span className="lm-circle-dot">{activeFilterCount}</span>}
+            </button>
+            <Link href="/history" className="lm-circle-btn" aria-label="Full history">
+              <ArrowUpRight size={15} />
+            </Link>
+          </div>
         </div>
 
         {loading ? (
-          <div className="py-6 text-center text-xs text-zinc-500">Loading your transactions…</div>
+          <div className="py-5 text-center text-xs text-slate-400">Loading…</div>
+        ) : visibleRows.length === 0 ? (
+          <div className="py-5 text-center space-y-2">
+            <p className="text-xs text-slate-400">
+              {quickTab === 'today' && activeFilterCount === 0 ? `No entries on ${prettyDate}.` : 'No matching entries.'}
+            </p>
+            {quickTab === 'today' && activeFilterCount === 0 && (
+              <button type="button" onClick={() => setQuickTab('spent')} className="lm-chip">Show recent spending</button>
+            )}
+          </div>
         ) : (
           <div className="divide-y divide-white/[0.06]">
-            {(selectedDayRows.length > 0 ? selectedDayRows : recentFallback).map((row) => {
+            {visibleRows.map((row) => {
               const cat = getCategoryById(row.category, customCats)
               const inc = isIncome(row)
               return (
                 <button key={row.id} type="button" onClick={() => setEditingRow(row)} className="lm-tx-row">
                   <div className="lm-tx-icon" style={{ background: cat.bgColor || 'rgba(255,255,255,0.08)' }}>
-                    <CategoryIcon name={cat.icon} size={16} color={cat.color} />
+                    <CategoryIcon name={cat.icon} size={15} color={cat.color} />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-semibold text-white truncate">{cleanDesc(row) || cat.shortLabel}</div>
-                    <div className="text-[11px] text-zinc-400 flex items-center gap-1.5 mt-0.5 flex-wrap">
+                    <div className="text-[11px] text-slate-400 flex items-center gap-1.5 truncate">
                       <span>{cat.shortLabel}</span>
                       <span>·</span>
-                      <span>{row.date}</span>
+                      <span>{row.date.slice(5)}</span>
                       {row.payment_mode && <span className="lm-badge">{formatPaymentMode(row.payment_mode)}</span>}
                     </div>
                   </div>
@@ -324,35 +333,28 @@ export default function BudgetPage() {
                 </button>
               )
             })}
-            {selectedDayRows.length === 0 && logs.length > 0 && (
-              <div className="pt-2 text-[11px] text-zinc-500 text-center">No entries on {selectedDate} — showing latest transactions.</div>
-            )}
-            {logs.length === 0 && (
-              <div className="py-8 text-center text-xs text-zinc-500">No transactions yet. Tap + to add your first expense!</div>
-            )}
           </div>
         )}
       </section>
 
-      {/* Top Category Bars */}
+      {/* Compact Top Categories */}
       {widgets.categoryMini !== false && catData.rows.length > 0 && (
-        <section className="lm-card space-y-3">
+        <section className="lm-card space-y-2">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-white">Top categories · {monthName}</h2>
-            <Link href="/insights" className="text-xs text-zinc-400 hover:text-white flex items-center gap-0.5">All <ChevronRight size={13} /></Link>
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">{monthName} top categories</h2>
+            <Link href="/insights" className="text-xs font-semibold flex items-center gap-0.5 no-underline" style={{ color: 'var(--lm-accent-soft)' }}>
+              Insights <ChevronRight size={13} />
+            </Link>
           </div>
-          <div className="space-y-2.5">
-            {catData.rows.slice(0, 5).map((c) => (
-              <Link key={c.id} href={`/history?category=${c.id}&month=${thisMonth}`} className="block space-y-1 no-underline">
-                <div className="flex justify-between text-xs">
-                  <span className="text-zinc-200 font-medium flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full" style={{ background: c.color }} />
-                    {c.label}
-                  </span>
-                  <span className="num text-zinc-300 font-semibold">{formatMoney(c.amount)} <span className="text-zinc-500">({c.sharePct}%)</span></span>
+          <div className="grid grid-cols-2 gap-2">
+            {catData.rows.slice(0, 4).map((c) => (
+              <Link key={c.id} href={`/history?category=${c.id}&month=${thisMonth}`} className="p-2.5 rounded-xl bg-white/[0.04] border border-white/[0.06] space-y-1.5 no-underline">
+                <div className="flex items-center justify-between text-xs gap-1">
+                  <span className="text-slate-200 font-medium truncate">{c.label}</span>
+                  <span className="num text-white font-bold shrink-0">{formatMoney(c.amount)}</span>
                 </div>
-                <div className="lm-track" style={{ height: 6 }}>
-                  <div className="lm-fill" style={{ width: `${Math.max(3, c.sharePct)}%`, background: c.color }} />
+                <div className="lm-track" style={{ height: 4 }}>
+                  <div className="lm-fill" style={{ width: `${Math.max(4, c.sharePct)}%`, background: c.color }} />
                 </div>
               </Link>
             ))}
@@ -360,38 +362,16 @@ export default function BudgetPage() {
         </section>
       )}
 
-      {/* Upcoming Bills */}
-      {widgets.upcomingBills !== false && upcomingBills.length > 0 && (
-        <section className="lm-card space-y-2.5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-white flex items-center gap-2"><CalendarClock size={15} style={{ color: 'var(--lm-accent-soft)' }} /> Upcoming bills & EMIs</h2>
-            <Link href="/accounts?tab=bills" className="text-xs text-zinc-400 hover:text-white flex items-center gap-0.5">Manage <ChevronRight size={13} /></Link>
-          </div>
-          <div className="grid sm:grid-cols-2 gap-2">
-            {upcomingBills.map((s) => (
-              <div key={s.id} className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-white truncate">{s.name}</div>
-                  <div className="text-[11px] text-zinc-400">{s.next_charge_date} · {s.scope}</div>
-                </div>
-                <span className="text-xs font-bold num text-white shrink-0">{formatMoney(s.amount)}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Optional Business Snapshot */}
-      {widgets.businessMini && (
-        <Link href="/business" className="lm-card flex items-center justify-between no-underline">
-          <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Business · {monthName}</div>
-            <div className="text-2xl font-extrabold num text-white mt-0.5">{formatMoney(bizMonthTotal)}</div>
-          </div>
-          <span className="lm-badge lm-badge-accent">Open ledger</span>
-        </Link>
-      )}
-
+      <FilterSheet
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        filters={filters}
+        onChange={(patch) => setFilters((f) => ({ ...f, ...patch }))}
+        onReset={() => setFilters(DEFAULT_FILTERS)}
+        monthsAvailable={monthsAvailable}
+        customCats={customCats}
+        showLedger={false}
+      />
       <CustomizeDrawer open={customizeOpen} onClose={() => setCustomizeOpen(false)} settings={settings} userId={user?.id} />
       <EditExpenseSheet row={editingRow} open={!!editingRow} onClose={() => setEditingRow(null)} userId={user?.id} customCats={customCats} accounts={accounts} onChanged={loadAll} />
     </div>

@@ -53,6 +53,9 @@ export default function AppShell({ children }) {
     }
     window.addEventListener('lokios:quickadd', onOpen)
     window.addEventListener('keydown', onKey)
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('add') === '1') {
+      queueMicrotask(() => setQuickOpen(true))
+    }
     return () => {
       window.removeEventListener('lokios:quickadd', onOpen)
       window.removeEventListener('keydown', onKey)
@@ -109,15 +112,17 @@ export default function AppShell({ children }) {
       </main>
       <AppServices />
 
-      <button
-        type="button"
-        onClick={() => setQuickOpen(true)}
-        className="lm-fab"
-        aria-label="Quick add transaction"
-      >
-        <Plus size={22} strokeWidth={2.6} />
-        <span className="hidden lg:inline text-sm font-bold">Add</span>
-      </button>
+      {!quickOpen && (
+        <button
+          type="button"
+          onClick={() => setQuickOpen(true)}
+          className="lm-fab"
+          aria-label="Quick add transaction"
+        >
+          <Plus size={22} strokeWidth={2.6} />
+          <span className="hidden lg:inline text-sm font-bold">Add</span>
+        </button>
+      )}
 
       <nav className="mobile-nav" aria-label="Primary">
         {MOBILE_NAV.map(({ href, icon: Icon, label }) => (
