@@ -1,11 +1,13 @@
 'use client'
 
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, Trash2, Copy } from 'lucide-react'
 import { BUDGET_CATEGORIES, updateBudgetExpense, deleteBudgetExpense, addBudgetExpense } from '@/lib/utils/budget'
 import { PAYMENT_MODE_LABELS } from '@/lib/utils/accounts'
 import { getLocalDateStr } from '@/lib/utils/dates'
+import { useIsBrowser, useOverlayEffect } from '@/lib/hooks/useOverlay'
 
 function EditForm({ row, onClose, userId, customCats, accounts, onChanged }) {
   const [f, setF] = useState(() => ({
@@ -109,34 +111,41 @@ function EditForm({ row, onClose, userId, customCats, accounts, onChanged }) {
         </select>
         <input className="lm-input" type="text" value={f.tags} onChange={(e) => setF((x) => ({ ...x, tags: e.target.value }))} placeholder="Tags (comma sep)" />
       </div>
-      <label className="flex items-center gap-2 text-xs text-zinc-300">
+      <label className="flex items-center gap-2 text-xs text-slate-300">
         <input type="checkbox" checked={f.exclude_daily} onChange={(e) => setF((x) => ({ ...x, exclude_daily: e.target.checked }))} />
         Exclude from daily spend allowance
       </label>
       {err && <p className="text-xs text-rose-400">{err}</p>}
       <div className="flex gap-2 pt-1">
         <button type="submit" disabled={busy} className="lm-btn-primary flex-1">{busy ? 'Saving…' : 'Save changes'}</button>
-        <button type="button" disabled={busy} onClick={duplicate} className="lm-btn-ghost" title="Duplicate to today"><Copy size={15} /></button>
-        <button type="button" disabled={busy} onClick={remove} className="lm-btn-ghost text-rose-400" title="Delete"><Trash2 size={15} /></button>
+        <button type="button" disabled={busy} onClick={duplicate} className="lm-btn-ghost" title="Duplicate to today" aria-label="Duplicate"><Copy size={15} /></button>
+        <button type="button" disabled={busy} onClick={remove} className="lm-btn-ghost text-rose-400" title="Delete" aria-label="Delete"><Trash2 size={15} /></button>
       </div>
     </form>
   )
 }
 
 export default function EditExpenseSheet({ row, open, onClose, userId, customCats = [], accounts = [], onChanged }) {
-  return (
+  const isBrowser = useIsBrowser()
+  useOverlayEffect(open && !!row, onClose)
+  if (!isBrowser) return null
+
+  return createPortal(
     <AnimatePresence>
       {open && row && (
-        <motion.div className="lm-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
-          <motion.div className="lm-sheet space-y-3" initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }} onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between">
+        <motion.div className="lm-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} role="dialog" aria-modal="true" aria-label="Edit transaction">
+          <motion.div className="lm-sheet lm-sheet-shell" initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 24, opacity: 0 }} transition={{ duration: 0.16 }} onClick={(e) => e.stopPropagation()}>
+            <div className="lm-sheet-head">
               <h2 className="text-base font-bold text-white">Edit transaction</h2>
-              <button type="button" onClick={onClose} className="w-8 h-8 rounded-full bg-white/[0.08] grid place-items-center text-zinc-300" aria-label="Close"><X size={16} /></button>
+              <button type="button" onClick={onClose} className="w-8 h-8 rounded-full bg-white/[0.08] grid place-items-center text-slate-200 border-0 cursor-pointer" aria-label="Close"><X size={16} /></button>
             </div>
-            <EditForm key={row.id} row={row} onClose={onClose} userId={userId} customCats={customCats} accounts={accounts} onChanged={onChanged} />
+            <div className="lm-sheet-body">
+              <EditForm key={row.id} row={row} onClose={onClose} userId={userId} customCats={customCats} accounts={accounts} onChanged={onChanged} />
+            </div>
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   )
 }

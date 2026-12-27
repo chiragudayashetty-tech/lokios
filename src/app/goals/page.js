@@ -170,14 +170,14 @@ export default function GoalsPage() {
     if (!title.trim()) return
     const res = await goals.insert({ title: title.trim(), deadline: deadline || null, type: 'side_quest' })
     check(res)
-    if (!res.error) setTitle('')
+    if (!res.error) { setTitle(''); setDeadline('') }
   }
 
   return (
     <div className="page-container space-y-5">
       <header>
         <h1 className="text-2xl font-extrabold text-white tracking-tight">Goals & Tools</h1>
-        <p className="text-xs text-zinc-400">Savings jars, personal goals, India tax, FD, RD & SIP calculators</p>
+        <p className="text-xs text-slate-400">Savings jars, personal goals, India tax, FD, RD & SIP calculators</p>
       </header>
 
       <div className="lm-scroll-x">
@@ -192,7 +192,7 @@ export default function GoalsPage() {
         <div className="space-y-4">
           <form onSubmit={add} className="lm-card flex flex-wrap gap-2">
             <input className="lm-input" style={{ flex: '1 1 200px' }} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Add a goal…" aria-label="Goal" />
-            <input className="lm-input" style={{ width: 'auto' }} type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} aria-label="Deadline" />
+            <input className="lm-input" style={{ flex: '1 1 140px' }} type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} aria-label="Deadline" />
             <button type="submit" disabled={!title.trim()} className="lm-btn-primary"><Plus size={15} /> Add</button>
           </form>
           {error && <p role="alert" className="text-rose-400 text-sm">{error}</p>}

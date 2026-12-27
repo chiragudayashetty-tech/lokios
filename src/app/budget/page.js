@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Search, Palette, SlidersHorizontal, ChevronRight, ArrowUpRight, Sparkles } from 'lucide-react'
+import { Search, Palette, SlidersHorizontal, ChevronRight, ArrowUpRight, Sparkles, X } from 'lucide-react'
 import { useOSSlice } from '@/lib/context/OSContext'
 import { useSettings } from '@/lib/hooks/useSettings'
 import { getLocalDateStr } from '@/lib/utils/dates'
@@ -47,6 +47,11 @@ const DEFAULT_FILTERS = {
   minAmt: '', maxAmt: '', mode: 'all', categories: [], scopeFlag: 'all', sortBy: 'date_desc',
 }
 
+function shortDateLabel(dateStr) {
+  if (!dateStr) return ''
+  return new Date(`${dateStr}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+}
+
 export default function BudgetPage() {
   const { user } = useOSSlice('auth')
   const settings = useSettings()
@@ -62,7 +67,7 @@ export default function BudgetPage() {
   const [loading, setLoading] = useState(true)
 
   const [selectedDate, setSelectedDate] = useState(today)
-  const [quickTab, setQuickTab] = useState('today') // today | spent | received
+  const [quickTab, setQuickTab] = useState('today') // today | all | spent | received
   const [filters, setFilters] = useState(DEFAULT_FILTERS)
   const [filterOpen, setFilterOpen] = useState(false)
   const [customizeOpen, setCustomizeOpen] = useState(false)
@@ -124,9 +129,8 @@ export default function BudgetPage() {
   const catData = useMemo(() => buildCategoryBreakdown(logs, thisMonth, customCats, catBudgets), [logs, thisMonth, customCats, catBudgets])
   const insights = useMemo(() => generateInsights({ logs, bizLogs, subs, accounts, settings, today }), [logs, bizLogs, subs, accounts, settings, today])
 
-  const activeFilterCount = useMemo(() => {
+  const extraFilterCount = useMemo(() => {
     let n = 0
-    if (filters.txType !== 'all') n++
     if (filters.month !== 'all') n++
     if (filters.dateFrom || filters.dateTo) n++
     if (filters.minAmt || filters.maxAmt) n++
@@ -136,34 +140,54 @@ export default function BudgetPage() {
     return n
   }, [filters])
 
-  const visibleRows = useMemo(() => {
-    const hasDrawerFilters = activeFilterCount > 0
-    let list = logs.filter((r) => {
-      if (hasDrawerFilters) {
-        if (filters.txType === 'income' && !isIncome(r)) return false
-        if (filters.txType === 'expense' && isIncome(r)) return false
-        if (filters.month !== 'all' && !String(r.date || '').startsWith(filters.month)) return false
-        if (filters.dateFrom && r.date < filters.dateFrom) return false
-        if (filters.dateTo && r.date > filters.dateTo) return false
-        if (filters.mode !== 'all' && String(r.payment_mode || '').toLowerCase() !== filters.mode) return false
-        if (filters.categories.length && !filters.categories.includes(r.category === 'utilities' ? 'subscriptions' : (r.category || 'other'))) return false
-        if (filters.scopeFlag === 'daily' && isExcludedFromDaily(r)) return false
-        if (filters.scopeFlag === 'excluded' && !isExcludedFromDaily(r)) return false
-        const amt = Number(r.amount) || 0
-        if (filters.minAmt && amt < Number(filters.minAmt)) return false
-        if (filters.maxAmt && amt > Number(filters.maxAmt)) return false
-        return true
-      }
-      if (quickTab === 'today') return r.date === selectedDate
-      if (quickTab === 'spent') return !isIncome(r) && !isTransfer(r)
-      if (quickTab === 'received') return isIncome(r)
+  const activeFilterChips = useMemo(() => {
+    const chips = []
+    if (filters.month !== 'all') chips.push({ k: 'month', label: filters.month, clear: () => setFilters((f) => ({ ...f, month: 'all' })) })
+    if (filters.dateFrom || filters.dateTo) chips.push({ k: 'dates', label: `${filters.dateFrom || '…'} → ${filters.dateTo || '…'}`, clear: () => setFilters((f) => ({ ...f, dateFrom: '', dateTo: '' })) })
+    if (filters.mode !== 'all') chips.push({ k: 'mode', label: formatPaymentMode(filters.mode), clear: () => setFilters((f) => ({ ...f, mode: 'all' })) })
+    if (filters.scopeFlag !== 'all') chips.push({ k: 'scope', label: filters.scopeFlag === 'daily' ? 'Daily only' : 'Excluded', clear: () => setFilters((f) => ({ ...f, scopeFlag: 'all' })) })
+    if (filters.minAmt || filters.maxAmt) chips.push({ k: 'amt', label: `₹${filters.minAmt || 0}–${filters.maxAmt || '∞'}`, clear: () => setFilters((f) => ({ ...f, minAmt: '', maxAmt: '' })) })
+    for (const cid of filters.categories) {
+      const cat = getCategoryById(cid, customCats)
+      chips.push({ k: `cat-${cid}`, label: cat?.shortLabel || cid, clear: () => setFilters((f) => ({ ...f, categories: f.categories.filter((x) => x !== cid) })) })
+    }
+    return chips
+  }, [filters, customCats])
+
+  const filteredRows = useMemo(() => {
+    const min = filters.minAmt !== '' ? parseFloat(filters.minAmt) : null
+    const max = filters.maxAmt !== '' ? parseFloat(filters.maxAmt) : null
+    const hasDateOverride = filters.month !== 'all' || !!filters.dateFrom || !!filters.dateTo
+
+    const list = logs.filter((r) => {
+      if (quickTab === 'today' && !hasDateOverride && r.date !== selectedDate) return false
+      const effectiveType = filters.txType !== 'all'
+        ? filters.txType
+        : quickTab === 'spent' ? 'expense' : quickTab === 'received' ? 'income' : 'all'
+      if (effectiveType === 'income' && !isIncome(r)) return false
+      if (effectiveType === 'expense' && (isIncome(r) || isTransfer(r))) return false
+
+      if (filters.month !== 'all' && !String(r.date || '').startsWith(filters.month)) return false
+      if (filters.dateFrom && r.date < filters.dateFrom) return false
+      if (filters.dateTo && r.date > filters.dateTo) return false
+      if (filters.mode !== 'all' && String(r.payment_mode || '').toLowerCase() !== filters.mode) return false
+      if (filters.categories.length && !filters.categories.includes(r.category === 'utilities' ? 'subscriptions' : (r.category || 'other'))) return false
+      if (filters.scopeFlag === 'daily' && isExcludedFromDaily(r)) return false
+      if (filters.scopeFlag === 'excluded' && !isExcludedFromDaily(r)) return false
+      const amt = Number(r.amount) || 0
+      if (min != null && !Number.isNaN(min) && amt < min) return false
+      if (max != null && !Number.isNaN(max) && amt > max) return false
       return true
     })
-    if (filters.sortBy === 'amt_desc') list = [...list].sort((a, b) => Number(b.amount) - Number(a.amount))
-    if (filters.sortBy === 'amt_asc') list = [...list].sort((a, b) => Number(a.amount) - Number(b.amount))
-    if (filters.sortBy === 'date_asc') list = [...list].sort((a, b) => String(a.date).localeCompare(String(b.date)))
-    return list.slice(0, 8)
-  }, [logs, quickTab, selectedDate, filters, activeFilterCount])
+
+    if (filters.sortBy === 'amt_desc') list.sort((a, b) => Number(b.amount) - Number(a.amount))
+    else if (filters.sortBy === 'amt_asc') list.sort((a, b) => Number(a.amount) - Number(b.amount))
+    else if (filters.sortBy === 'date_asc') list.sort((a, b) => String(a.date).localeCompare(String(b.date)))
+    else list.sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.created_at || '').localeCompare(String(a.created_at || '')))
+    return list
+  }, [logs, quickTab, selectedDate, filters])
+
+  const visibleRows = filteredRows.slice(0, 12)
 
   const selectedDaySpend = useMemo(() => {
     return logs
@@ -177,7 +201,26 @@ export default function BudgetPage() {
     return [...s].sort().reverse()
   }, [logs])
 
-  const prettyDate = new Date(`${selectedDate}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
+  const handleTabSelect = (id) => {
+    setQuickTab(id)
+    setFilters((f) => ({
+      ...f,
+      txType: id === 'spent' ? 'expense' : id === 'received' ? 'income' : 'all',
+    }))
+  }
+
+  const handleFilterChange = (patch) => {
+    setFilters((f) => ({ ...f, ...patch }))
+    if (Object.prototype.hasOwnProperty.call(patch, 'txType')) {
+      setQuickTab(patch.txType === 'expense' ? 'spent' : patch.txType === 'income' ? 'received' : 'all')
+    } else if (patch.month && patch.month !== 'all') {
+      if (quickTab === 'today') setQuickTab('all')
+    } else if (patch.dateFrom || patch.dateTo) {
+      if (quickTab === 'today') setQuickTab('all')
+    }
+  }
+
+  const prettyDate = shortDateLabel(selectedDate)
   const monthName = new Date(`${thisMonth}-15T12:00:00`).toLocaleDateString('en-IN', { month: 'long' })
   const lastDayNum = new Date(Number(thisMonth.slice(0, 4)), Number(thisMonth.slice(5, 7)), 0).getDate()
 
@@ -203,7 +246,16 @@ export default function BudgetPage() {
       {widgets.weekRings !== false && (
         <section className="lm-ring-strip" aria-label="Last 7 days spending">
           {weekRings.map((ring) => (
-            <DayRing key={ring.date} ring={ring} selected={selectedDate === ring.date} onClick={() => { setSelectedDate(ring.date); setQuickTab('today') }} />
+            <DayRing
+              key={ring.date}
+              ring={ring}
+              selected={quickTab === 'today' && selectedDate === ring.date}
+              onClick={() => {
+                setSelectedDate(ring.date)
+                setQuickTab('today')
+                setFilters((f) => ({ ...f, month: 'all', dateFrom: '', dateTo: '', txType: 'all' }))
+              }}
+            />
           ))}
         </section>
       )}
@@ -250,7 +302,7 @@ export default function BudgetPage() {
         <span className="hidden lg:inline lm-badge lm-badge-accent">⌘K</span>
       </button>
 
-      {/* Horizontal Insights Strip (saves vertical scroll!) */}
+      {/* Horizontal Insights Strip */}
       {widgets.insights !== false && insights.length > 0 && (
         <div className="lm-scroll-x">
           {insights.map((ins) => (
@@ -265,48 +317,68 @@ export default function BudgetPage() {
         </div>
       )}
 
-      {/* Activity Feed — Today / Spent / Received + Compact Filter Circle */}
+      {/* Activity Feed — Today / All / Spent / Received + Compact Filter Circle */}
       <section className="lm-card space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <div className="lm-seg">
-            {[['today', 'Today'], ['spent', 'Spent'], ['received', 'Received']].map(([id, label]) => (
+          <div className="lm-seg min-w-0 overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
+            {[['today', 'Today'], ['all', 'All'], ['spent', 'Spent'], ['received', 'In']].map(([id, label]) => (
               <button
                 key={id}
                 type="button"
-                onClick={() => { setQuickTab(id); setFilters(DEFAULT_FILTERS) }}
-                className={`lm-seg-btn ${activeFilterCount === 0 && quickTab === id ? 'is-active' : ''}`}
-                style={{ padding: '5px 12px', fontSize: '0.75rem' }}
+                onClick={() => handleTabSelect(id)}
+                className={`lm-seg-btn ${quickTab === id ? 'is-active' : ''}`}
+                style={{ padding: '5px 10px', fontSize: '0.73rem' }}
               >
                 {label}
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setFilterOpen(true)}
-              className={`lm-circle-btn ${activeFilterCount > 0 ? 'is-active' : ''}`}
+              className={`lm-circle-btn ${extraFilterCount > 0 ? 'is-active' : ''}`}
+              style={{ width: 34, height: 34 }}
               aria-label="Open filters"
             >
-              <SlidersHorizontal size={15} />
-              {activeFilterCount > 0 && <span className="lm-circle-dot">{activeFilterCount}</span>}
+              <SlidersHorizontal size={14} />
+              {extraFilterCount > 0 && <span className="lm-circle-dot">{extraFilterCount}</span>}
             </button>
-            <Link href="/history" className="lm-circle-btn" aria-label="Full history">
-              <ArrowUpRight size={15} />
+            <Link href="/history" className="lm-circle-btn" style={{ width: 34, height: 34 }} aria-label="Full history">
+              <ArrowUpRight size={14} />
             </Link>
           </div>
         </div>
+
+        {/* Removable active filter chips (only when extra filters are active) */}
+        {activeFilterChips.length > 0 && (
+          <div className="lm-scroll-x">
+            {activeFilterChips.map((chip) => (
+              <button key={chip.k} type="button" onClick={chip.clear} className="lm-chip is-active" style={{ padding: '4px 9px', fontSize: '0.7rem' }}>
+                {chip.label} <X size={11} />
+              </button>
+            ))}
+            <button type="button" onClick={() => setFilters(DEFAULT_FILTERS)} className="lm-chip" style={{ padding: '4px 9px', fontSize: '0.7rem' }}>
+              Clear
+            </button>
+          </div>
+        )}
 
         {loading ? (
           <div className="py-5 text-center text-xs text-slate-400">Loading…</div>
         ) : visibleRows.length === 0 ? (
           <div className="py-5 text-center space-y-2">
             <p className="text-xs text-slate-400">
-              {quickTab === 'today' && activeFilterCount === 0 ? `No entries on ${prettyDate}.` : 'No matching entries.'}
+              {quickTab === 'today' && extraFilterCount === 0 ? `No entries on ${prettyDate}.` : 'No matching entries.'}
             </p>
-            {quickTab === 'today' && activeFilterCount === 0 && (
-              <button type="button" onClick={() => setQuickTab('spent')} className="lm-chip">Show recent spending</button>
-            )}
+            <div className="flex items-center justify-center gap-2 flex-wrap">
+              {quickTab === 'today' && (
+                <button type="button" onClick={() => handleTabSelect('all')} className="lm-chip">Show all entries</button>
+              )}
+              {extraFilterCount > 0 && (
+                <button type="button" onClick={() => setFilters(DEFAULT_FILTERS)} className="lm-chip">Reset filters</button>
+              )}
+            </div>
           </div>
         ) : (
           <div className="divide-y divide-white/[0.06]">
@@ -323,7 +395,7 @@ export default function BudgetPage() {
                     <div className="text-[11px] text-slate-400 flex items-center gap-1.5 truncate">
                       <span>{cat.shortLabel}</span>
                       <span>·</span>
-                      <span>{row.date.slice(5)}</span>
+                      <span>{shortDateLabel(row.date)}</span>
                       {row.payment_mode && <span className="lm-badge">{formatPaymentMode(row.payment_mode)}</span>}
                     </div>
                   </div>
@@ -334,6 +406,12 @@ export default function BudgetPage() {
               )
             })}
           </div>
+        )}
+
+        {filteredRows.length > visibleRows.length && (
+          <Link href="/history" className="block text-center text-xs font-semibold pt-1 no-underline" style={{ color: 'var(--lm-accent-soft)' }}>
+            See all {filteredRows.length} entries in History →
+          </Link>
         )}
       </section>
 
@@ -366,11 +444,12 @@ export default function BudgetPage() {
         open={filterOpen}
         onClose={() => setFilterOpen(false)}
         filters={filters}
-        onChange={(patch) => setFilters((f) => ({ ...f, ...patch }))}
-        onReset={() => setFilters(DEFAULT_FILTERS)}
+        onChange={handleFilterChange}
+        onReset={() => { setFilters(DEFAULT_FILTERS); setQuickTab('all') }}
         monthsAvailable={monthsAvailable}
         customCats={customCats}
         showLedger={false}
+        resultCount={filteredRows.length}
       />
       <CustomizeDrawer open={customizeOpen} onClose={() => setCustomizeOpen(false)} settings={settings} userId={user?.id} />
       <EditExpenseSheet row={editingRow} open={!!editingRow} onClose={() => setEditingRow(null)} userId={user?.id} customCats={customCats} accounts={accounts} onChanged={loadAll} />

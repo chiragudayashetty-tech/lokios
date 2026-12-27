@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, Mic, MicOff, Camera, FileSpreadsheet, SlidersHorizontal, Sparkles, Check, ChevronDown } from 'lucide-react'
 import Link from 'next/link'
@@ -11,6 +12,7 @@ import { fetchMoneyExtras, PAYMENT_MODE_LABELS } from '@/lib/utils/accounts'
 import { getLocalDateStr } from '@/lib/utils/dates'
 import { formatMoney } from '@/lib/utils/money'
 import { hapticSuccess, hapticTap } from '@/lib/utils/celebrate'
+import { useIsBrowser, useOverlayEffect } from '@/lib/hooks/useOverlay'
 
 const VOICE_EXAMPLES = [
   'Maybe today I had a coffee for 450 rupees, paid through Google Pay',
@@ -21,6 +23,8 @@ const VOICE_EXAMPLES = [
 ]
 
 export default function QuickAddSheet({ open, onClose, userId, onSaved, defaultLedger = 'personal' }) {
+  const isBrowser = useIsBrowser()
+  useOverlayEffect(open, onClose)
   const [text, setText] = useState('')
   const [ledger, setLedger] = useState(defaultLedger)
   const [manual, setManual] = useState(false)
@@ -243,10 +247,12 @@ export default function QuickAddSheet({ open, onClose, userId, onSaved, defaultL
 
   const hasValidPreview = !manual && previewItems.some((i) => Number(i.amount) > 0)
 
-  return (
+  if (!isBrowser) return null
+
+  return createPortal(
     <AnimatePresence>
       {open && (
-        <motion.div className="lm-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
+        <motion.div className="lm-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} role="dialog" aria-modal="true" aria-label="Smart Add">
           <motion.div
             className="lm-sheet"
             initial={{ opacity: 0, scale: 0.97 }}
@@ -419,6 +425,7 @@ export default function QuickAddSheet({ open, onClose, userId, onSaved, defaultL
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   )
 }

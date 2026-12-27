@@ -135,6 +135,27 @@ export default function BusinessPage() {
       {error && <p role="alert" className="text-rose-400 text-xs">{error}</p>}
 
       <div className="space-y-2.5">
+        <Accordion id="revenue" openId={openId} setOpenId={setOpenId} title="Razorpay & business revenue" right={revRows.length}>
+          {revRows.length === 0 ? (
+            <div className="space-y-2 text-xs text-slate-400">
+              <p>No Razorpay enrollments captured yet.</p>
+              <Link href="/accounts?tab=automations" className="lm-chip inline-flex no-underline"><Zap size={12} /> Open Webhook Dashboard</Link>
+            </div>
+          ) : (
+            <div className="divide-y divide-white/[0.06]">
+              {revRows.slice(0, 12).map((r) => (
+                <div key={r.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <div className="text-white font-semibold truncate">{r.merchant || r.description || 'Razorpay Enrollment'}</div>
+                    <div className="text-[10px] text-slate-400 truncate">{r.date}{r.description && r.description !== r.merchant ? ` · ${r.description}` : ''}</div>
+                  </div>
+                  <span className="font-bold num text-emerald-400 shrink-0">+{formatMoney(r.amount)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </Accordion>
+
         <Accordion id="entries" openId={openId} setOpenId={setOpenId} title={`${monthLabel(thisMonth)} expenses`} right={summary.rows.length}>
           {summary.rows.length === 0 ? <div className="text-xs text-slate-400">No business expenses this month.</div> : (
             <div className="divide-y divide-white/[0.06]">

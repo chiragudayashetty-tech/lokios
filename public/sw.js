@@ -1,12 +1,12 @@
-// LokiOS service worker v2: safe deploy updates (never traps users on stale JS chunks).
-// - /_next/static/*: network-first fallback to cache (prevents ChunkLoadError after deploys)
-// - page navigations: network-first, fall back to cached copy when offline
-// - other same-origin GETs (icons/manifest): stale-while-revalidate
+// LokiOS service worker v3: zero stale-app traps on iPhone PWA.
+// - Never intercepts /_next/* (let Vercel CDN serve immutable hashed chunks directly)
+// - Never serves stale HTML across deploys (network-only with offline fallback)
+// - Caches icons/manifest for instant launch
+// - Purges all old caches on activate and notifies open windows to refresh
 
-const VERSION = new URL(self.location.href).searchParams.get('v') || 'v2'
-const STATIC = `lokios-v2-static-${VERSION}`
-const PAGES = `lokios-v2-pages-${VERSION}`
-const ASSETS = `lokios-v2-assets-${VERSION}`
+const VERSION = new URL(self.location.href).searchParams.get('v') || 'v3'
+const ASSETS = `lokios-v3-assets-${VERSION}`
+const PAGES = `lokios-v3-pages-${VERSION}`
 
 self.addEventListener('install', () => {
   self.skipWaiting()
@@ -14,11 +14,15 @@ self.addEventListener('install', () => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    const keep = new Set([STATIC, PAGES, ASSETS])
+    const keep = new Set([ASSETS, PAGES])
     for (const key of await caches.keys()) {
       if (!keep.has(key)) await caches.delete(key)
     }
     await self.clients.claim()
+    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    for (const client of clients) {
+      client.postMessage({ type: 'LOKIOS_SW_UPDATED', version: VERSION })
+    }
   })())
 })
 
@@ -27,59 +31,47 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return
   const url = new URL(req.url)
   if (url.origin !== self.location.origin) return
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/auth/')) return
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/auth/') || url.pathname.startsWith('/_next/')) return
 
-  if (url.pathname.startsWith('/_next/static/')) {
-    event.respondWith(networkFirstStatic(req, STATIC))
-  } else if (req.mode === 'navigate') {
-    event.respondWith(networkFirstPage(req, PAGES))
-  } else if (!url.pathname.startsWith('/_next/')) {
-    event.respondWith(staleWhileRevalidate(req, ASSETS))
+  if (req.mode === 'navigate') {
+    event.respondWith(
+      fetch(req, { cache: 'no-store' })
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone()
+            caches.open(PAGES).then((c) => c.put(req, copy)).catch(() => {})
+          }
+          return res
+        })
+        .catch(async () => (await caches.match(req)) || (await caches.match('/budget')) || Response.error())
+    )
+    return
+  }
+
+  // Icons / manifest only
+  if (url.pathname.startsWith('/icons/') || url.pathname === '/manifest.json') {
+    event.respondWith(
+      caches.open(ASSETS).then(async (cache) => {
+        const cached = await cache.match(req)
+        const net = fetch(req).then((res) => {
+          if (res.ok) cache.put(req, res.clone())
+          return res
+        }).catch(() => cached)
+        return cached || net
+      })
+    )
   }
 })
-
-async function networkFirstStatic(req, name) {
-  try {
-    const res = await fetch(req)
-    if (res.ok) {
-      const cache = await caches.open(name)
-      cache.put(req, res.clone())
-    }
-    return res
-  } catch {
-    return (await caches.match(req)) || Response.error()
-  }
-}
-
-async function networkFirstPage(req, name) {
-  try {
-    const res = await fetch(req, { cache: 'no-store' })
-    if (res.ok) {
-      const cache = await caches.open(name)
-      cache.put(req, res.clone())
-    }
-    return res
-  } catch {
-    return (await caches.match(req)) || (await caches.match('/budget')) || Response.error()
-  }
-}
-
-async function staleWhileRevalidate(req, name) {
-  const cache = await caches.open(name)
-  const cached = await cache.match(req)
-  const network = fetch(req).then((res) => {
-    if (res.ok) cache.put(req, res.clone())
-    return res
-  }).catch(() => cached)
-  return cached || network
-}
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   event.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     const existing = all.find((c) => 'focus' in c)
-    if (existing) { await existing.navigate('/budget').catch(() => {}); return existing.focus() }
+    if (existing) {
+      await existing.navigate('/budget').catch(() => {})
+      return existing.focus()
+    }
     return self.clients.openWindow('/budget')
   })())
 })

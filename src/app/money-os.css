@@ -557,18 +557,27 @@ html[data-surface="glass"] .lm-card {
   }
 }
 
-/* Modal / Keyboard-safe Sheet Overlay */
+/* Hide floating dock & FAB whenever any modal/sheet is open */
+body.overlay-open .mobile-nav,
+body.overlay-open .lm-fab {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translateY(18px) !important;
+  transition: opacity 0.14s ease, transform 0.14s ease !important;
+}
+
+/* Modal / Keyboard-safe Sheet Overlay — rendered via createPortal on document.body */
 .lm-overlay {
   position: fixed;
   inset: 0;
-  z-index: 120;
-  background: rgba(2, 6, 12, 0.82);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  z-index: 1200 !important;
+  background: rgba(2, 6, 12, 0.84);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: max(12px, env(safe-area-inset-top, 12px)) 10px 16px;
+  padding: max(12px, env(safe-area-inset-top, 12px)) 10px max(12px, env(safe-area-inset-bottom, 12px));
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
@@ -584,13 +593,46 @@ html[data-surface="glass"] .lm-card {
   position: relative;
   width: 100%;
   max-width: 520px;
-  max-height: calc(100dvh - 32px);
+  max-height: calc(100dvh - max(24px, env(safe-area-inset-top, 12px) + env(safe-area-inset-bottom, 12px)));
   overflow-y: auto;
   background: var(--lm-card);
   border: 1px solid var(--lm-border-strong);
   border-radius: 24px;
-  padding: 16px 16px 20px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.72);
+  padding: 16px 16px max(18px, env(safe-area-inset-bottom, 18px));
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.82);
+}
+
+/* Sticky header / scrollable body / sticky footer sheet variant */
+.lm-sheet-shell {
+  display: flex;
+  flex-direction: column;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
+.lm-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--lm-border);
+  flex-shrink: 0;
+}
+
+.lm-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 14px 16px;
+}
+
+.lm-sheet-foot {
+  flex-shrink: 0;
+  padding: 12px 16px max(14px, env(safe-area-inset-bottom, 14px));
+  border-top: 1px solid var(--lm-border);
+  background: color-mix(in srgb, var(--lm-card) 96%, #000);
 }
 
 /* Horizontal strip helper */

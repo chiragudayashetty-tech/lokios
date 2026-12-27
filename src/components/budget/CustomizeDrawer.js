@@ -1,8 +1,10 @@
 'use client'
 
+import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, Palette, LayoutGrid, Sliders } from 'lucide-react'
 import { ACCENT_THEMES, SURFACE_STYLES, saveSettings } from '@/lib/settings'
+import { useIsBrowser, useOverlayEffect } from '@/lib/hooks/useOverlay'
 
 const WIDGET_LIST = [
   { key: 'weekRings', label: '7-day spend rings' },
@@ -15,29 +17,34 @@ const WIDGET_LIST = [
 ]
 
 export default function CustomizeDrawer({ open, onClose, settings, userId }) {
+  const isBrowser = useIsBrowser()
+  useOverlayEffect(open, onClose)
   const update = (patch) => saveSettings(patch, userId)
   const widgets = settings.dashboardWidgets || {}
+  if (!isBrowser) return null
 
-  return (
+  return createPortal(
     <AnimatePresence>
       {open && (
-        <motion.div className="lm-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
+        <motion.div className="lm-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} role="dialog" aria-modal="true" aria-label="Customize LokiOS">
           <motion.div
-            className="lm-sheet space-y-5"
-            initial={{ y: 40, opacity: 0 }}
+            className="lm-sheet lm-sheet-shell"
+            initial={{ y: 24, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 40, opacity: 0 }}
+            exit={{ y: 24, opacity: 0 }}
+            transition={{ duration: 0.16 }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between">
+            <div className="lm-sheet-head">
               <div className="flex items-center gap-2">
                 <Palette size={17} style={{ color: 'var(--lm-accent-soft)' }} />
                 <h2 className="text-base font-bold text-white">Customize LokiOS</h2>
               </div>
-              <button type="button" onClick={onClose} className="w-8 h-8 rounded-full bg-white/[0.08] grid place-items-center text-zinc-300" aria-label="Close">
+              <button type="button" onClick={onClose} className="w-8 h-8 rounded-full bg-white/[0.08] grid place-items-center text-slate-200 border-0 cursor-pointer" aria-label="Close">
                 <X size={16} />
               </button>
             </div>
+            <div className="lm-sheet-body space-y-5">
 
             {/* Accent Color */}
             <div>
@@ -141,9 +148,11 @@ export default function CustomizeDrawer({ open, onClose, settings, userId }) {
                 })}
               </div>
             </div>
+            </div>
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   )
 }

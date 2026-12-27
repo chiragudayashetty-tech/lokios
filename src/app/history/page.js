@@ -1,12 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Search, SlidersHorizontal, Download, ChevronLeft, ChevronRight } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import { Search, SlidersHorizontal, Download, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { useOSSlice } from '@/lib/context/OSContext'
 import { fetchBudgetLogs, getCategoryById, isExcludedFromDaily, exportRowsToCsv } from '@/lib/utils/budget'
 import { fetchBusinessExpenses, bizCategory } from '@/lib/utils/businessExpenses'
 import { fetchMoneyExtras, formatPaymentMode } from '@/lib/utils/accounts'
-import { cleanDesc, isIncome } from '@/lib/utils/moneyAnalytics'
+import { cleanDesc, isIncome, isTransfer } from '@/lib/utils/moneyAnalytics'
 import { formatMoney } from '@/lib/utils/money'
 import CategoryIcon from '@/components/budget/CategoryIcon'
 import EditExpenseSheet from '@/components/budget/EditExpenseSheet'
@@ -19,7 +20,10 @@ const EMPTY_FILTERS = {
   categories: [], mode: 'all', scopeFlag: 'all', minAmt: '', maxAmt: '', sortBy: 'date_desc',
 }
 
+const isBizRevenue = (r) => isIncome(r) && (r.source === 'razorpay_webhook' || (r.tags || []).includes('business'))
+
 export default function HistoryPage() {
+  const router = useRouter()
   const { user } = useOSSlice('auth')
   const [personalLogs, setPersonalLogs] = useState([])
   const [bizLogs, setBizLogs] = useState([])
@@ -37,6 +41,8 @@ export default function HistoryPage() {
       month: sp.get('month') || 'all',
       categories: sp.get('category') ? [sp.get('category')] : [],
       ledger: sp.get('ledger') || 'all',
+      txType: sp.get('txType') || 'all',
+      mode: sp.get('mode') || 'all',
     }
   })
   const [page, setPage] = useState(1)
@@ -84,8 +90,22 @@ export default function HistoryPage() {
   }, [loadAll])
 
   const unified = useMemo(() => {
-    const p = personalLogs.map((r) => ({ ...r, _ledger: 'personal', _inc: isIncome(r) }))
-    const b = bizLogs.map((r) => ({ ...r, _ledger: 'business', _inc: false, merchant: r.vendor || r.description || '', tx_type: 'expense' }))
+    const p = personalLogs.map((r) => ({
+      ...r,
+      _ledger: isBizRevenue(r) ? 'business' : 'personal',
+      _editable: true,
+      _inc: isIncome(r),
+      _trf: isTransfer(r),
+    }))
+    const b = bizLogs.map((r) => ({
+      ...r,
+      _ledger: 'business',
+      _editable: false,
+      _inc: false,
+      _trf: false,
+      merchant: r.vendor || r.description || '',
+      tx_type: 'expense',
+    }))
     return [...p, ...b]
   }, [personalLogs, bizLogs])
 
@@ -108,6 +128,27 @@ export default function HistoryPage() {
     return n
   }, [filters])
 
+  const updateFilters = useCallback((patch) => {
+    setPage(1)
+    setFilters((prev) => ({ ...prev, ...patch }))
+  }, [])
+
+  const activeChips = useMemo(() => {
+    const chips = []
+    if (filters.txType !== 'all') chips.push({ k: 'txType', label: filters.txType === 'income' ? 'Received' : 'Spent', clear: () => updateFilters({ txType: 'all' }) })
+    if (filters.ledger !== 'all') chips.push({ k: 'ledger', label: filters.ledger === 'business' ? 'Business' : 'Personal', clear: () => updateFilters({ ledger: 'all' }) })
+    if (filters.month !== 'all') chips.push({ k: 'month', label: filters.month, clear: () => updateFilters({ month: 'all' }) })
+    if (filters.dateFrom || filters.dateTo) chips.push({ k: 'dates', label: `${filters.dateFrom || '…'} → ${filters.dateTo || '…'}`, clear: () => updateFilters({ dateFrom: '', dateTo: '' }) })
+    if (filters.mode !== 'all') chips.push({ k: 'mode', label: formatPaymentMode(filters.mode), clear: () => updateFilters({ mode: 'all' }) })
+    if (filters.scopeFlag !== 'all') chips.push({ k: 'scope', label: filters.scopeFlag === 'daily' ? 'Daily only' : 'Excluded', clear: () => updateFilters({ scopeFlag: 'all' }) })
+    if (filters.minAmt || filters.maxAmt) chips.push({ k: 'amt', label: `₹${filters.minAmt || 0}–${filters.maxAmt || '∞'}`, clear: () => updateFilters({ minAmt: '', maxAmt: '' }) })
+    for (const cid of filters.categories) {
+      const cat = getCategoryById(cid, customCats)
+      chips.push({ k: `cat-${cid}`, label: cat?.shortLabel || cid, clear: () => updateFilters({ categories: filters.categories.filter((x) => x !== cid) }) })
+    }
+    return chips
+  }, [filters, customCats, updateFilters])
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     const min = filters.minAmt !== '' ? parseFloat(filters.minAmt) : null
@@ -116,7 +157,7 @@ export default function HistoryPage() {
     const out = unified.filter((r) => {
       if (filters.ledger !== 'all' && r._ledger !== filters.ledger) return false
       if (filters.txType === 'income' && !r._inc) return false
-      if (filters.txType === 'expense' && r._inc) return false
+      if (filters.txType === 'expense' && (r._inc || r._trf)) return false
       if (filters.month !== 'all' && !String(r.date || '').startsWith(filters.month)) return false
       if (filters.dateFrom && r.date < filters.dateFrom) return false
       if (filters.dateTo && r.date > filters.dateTo) return false
@@ -125,8 +166,8 @@ export default function HistoryPage() {
         if (!filters.categories.includes(cid)) return false
       }
       if (filters.mode !== 'all' && String(r.payment_mode || '').toLowerCase() !== filters.mode) return false
-      if (filters.scopeFlag === 'daily' && (r._ledger !== 'personal' || isExcludedFromDaily(r))) return false
-      if (filters.scopeFlag === 'excluded' && (r._ledger !== 'personal' || !isExcludedFromDaily(r))) return false
+      if (filters.scopeFlag === 'daily' && (!r._editable || isExcludedFromDaily(r))) return false
+      if (filters.scopeFlag === 'excluded' && (!r._editable || !isExcludedFromDaily(r))) return false
       const amt = Number(r.amount) || 0
       if (min != null && !Number.isNaN(min) && amt < min) return false
       if (max != null && !Number.isNaN(max) && amt > max) return false
@@ -150,7 +191,7 @@ export default function HistoryPage() {
     let spent = 0, received = 0
     for (const r of filtered) {
       if (r._inc) received += Number(r.amount) || 0
-      else spent += Number(r.amount) || 0
+      else if (!r._trf) spent += Number(r.amount) || 0
     }
     return { count: filtered.length, spent: Math.round(spent), received: Math.round(received) }
   }, [filtered])
@@ -165,36 +206,34 @@ export default function HistoryPage() {
       if (!map.has(r.date)) map.set(r.date, { date: r.date, total: 0, rows: [] })
       const g = map.get(r.date)
       g.rows.push(r)
-      g.total += r._inc ? (Number(r.amount) || 0) : -(Number(r.amount) || 0)
+      if (r._inc) g.total += Number(r.amount) || 0
+      else if (!r._trf) g.total -= Number(r.amount) || 0
     }
     return [...map.values()]
   }, [pageRows])
 
-  const updateFilters = (patch) => {
-    setPage(1)
-    setFilters((prev) => ({ ...prev, ...patch }))
-  }
-
   const handleExport = () => {
     exportRowsToCsv(`lokios-filtered-${new Date().toISOString().slice(0, 10)}.csv`, filtered, [
       { label: 'ledger', key: '_ledger' }, { label: 'date', key: 'date' },
-      { label: 'type', get: (r) => (r._inc ? 'income' : 'expense') },
+      { label: 'type', get: (r) => (r._inc ? 'income' : r._trf ? 'transfer' : 'expense') },
       { label: 'amount', key: 'amount' }, { label: 'category', key: 'category' },
-      { label: 'merchant', key: 'merchant' }, { label: 'payment_mode', key: 'payment_mode' },
+      { label: 'merchant', key: 'merchant' }, { label: 'description', key: 'description' },
+      { label: 'payment_mode', key: 'payment_mode' },
     ])
   }
 
   return (
-    <div className="page-container space-y-3">
-      {/* Ultra-compact top bar: Title + Search + Filter Circle + CSV Circle */}
+    <div className="page-container space-y-2.5">
+      {/* Ultra-compact 2-control top bar: Search + Filter circle */}
       <header className="flex items-center gap-2">
         <div className="relative flex-1 min-w-0">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
           <input
-            className="lm-input pl-9 py-2.5"
+            className="lm-input pl-9 py-2"
             value={query}
             onChange={(e) => { setQuery(e.target.value); setPage(1) }}
             placeholder="Search payments…"
+            aria-label="Search payments"
           />
         </div>
         <button
@@ -206,26 +245,39 @@ export default function HistoryPage() {
           <SlidersHorizontal size={16} />
           {activeCount > 0 && <span className="lm-circle-dot">{activeCount}</span>}
         </button>
-        <button type="button" onClick={handleExport} className="lm-circle-btn" aria-label="Export CSV" title="Export CSV">
-          <Download size={16} />
-        </button>
       </header>
 
-      {/* Single Compact Summary Strip (NO huge tall boxes!) */}
-      <div className="grid grid-cols-3 gap-2">
-        <div className="lm-card py-2.5 px-3 text-center">
-          <div className="text-[10px] uppercase tracking-wider text-slate-400">Items</div>
-          <div className="text-base font-extrabold text-white num">{stats.count}</div>
+      {/* Single-line compact summary + CSV export */}
+      <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-slate-300">
+        <div className="flex items-center gap-2 min-w-0 truncate num">
+          <span className="font-bold text-white">{stats.count}</span>
+          <span className="text-slate-500">·</span>
+          <span>Spent <b className="text-white">{formatMoney(stats.spent)}</b></span>
+          {stats.received > 0 && (
+            <>
+              <span className="text-slate-500">·</span>
+              <span>In <b className="text-emerald-400">{formatMoney(stats.received)}</b></span>
+            </>
+          )}
         </div>
-        <div className="lm-card py-2.5 px-3 text-center">
-          <div className="text-[10px] uppercase tracking-wider text-slate-400">Spent</div>
-          <div className="text-base font-extrabold text-white num">{formatMoney(stats.spent)}</div>
-        </div>
-        <div className="lm-card py-2.5 px-3 text-center">
-          <div className="text-[10px] uppercase tracking-wider text-slate-400">In</div>
-          <div className="text-base font-extrabold text-emerald-400 num">{formatMoney(stats.received)}</div>
-        </div>
+        <button type="button" onClick={handleExport} className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-300 bg-white/[0.06] border border-white/[0.08] rounded-full px-2.5 py-1 cursor-pointer shrink-0">
+          <Download size={12} /> CSV
+        </button>
       </div>
+
+      {/* Removable active filter chips (hidden when showing All) */}
+      {activeChips.length > 0 && (
+        <div className="lm-scroll-x">
+          {activeChips.map((chip) => (
+            <button key={chip.k} type="button" onClick={chip.clear} className="lm-chip is-active" style={{ padding: '4px 9px', fontSize: '0.7rem' }}>
+              {chip.label} <X size={11} />
+            </button>
+          ))}
+          <button type="button" onClick={() => { setFilters(EMPTY_FILTERS); setPage(1) }} className="lm-chip" style={{ padding: '4px 9px', fontSize: '0.7rem' }}>
+            Clear all
+          </button>
+        </div>
+      )}
 
       {/* Transactions immediately above the fold */}
       <section className="lm-card space-y-3">
@@ -234,7 +286,9 @@ export default function HistoryPage() {
         ) : grouped.length === 0 ? (
           <div className="py-8 text-center space-y-2">
             <p className="text-xs text-slate-400">No transactions match.</p>
-            {activeCount > 0 && <button type="button" onClick={() => { setFilters(EMPTY_FILTERS); setPage(1) }} className="lm-chip">Reset filters</button>}
+            {(activeCount > 0 || query) && (
+              <button type="button" onClick={() => { setFilters(EMPTY_FILTERS); setQuery(''); setPage(1) }} className="lm-chip">Reset filters</button>
+            )}
           </div>
         ) : (
           grouped.map((g) => (
@@ -248,15 +302,14 @@ export default function HistoryPage() {
                 </span>
               </div>
               {g.rows.map((row) => {
-                const isBiz = row._ledger === 'business'
-                const cat = isBiz ? bizCategory(row.category) : getCategoryById(row.category, customCats)
+                const isBizExp = !row._editable
+                const cat = isBizExp ? bizCategory(row.category) : getCategoryById(row.category, customCats)
                 return (
                   <button
-                    key={`${row._ledger}-${row.id}`}
+                    key={`${row._ledger}-${row._editable ? 'p' : 'b'}-${row.id}`}
                     type="button"
-                    onClick={() => { if (!isBiz) setEditingRow(row) }}
+                    onClick={() => { if (row._editable) setEditingRow(row); else router.push('/business') }}
                     className="lm-tx-row"
-                    style={{ cursor: isBiz ? 'default' : 'pointer' }}
                   >
                     <div className="lm-tx-icon" style={{ background: `${cat.color || '#64748b'}24` }}>
                       <CategoryIcon name={cat.icon} size={15} color={cat.color} />
@@ -265,11 +318,11 @@ export default function HistoryPage() {
                       <div className="text-sm font-semibold text-white truncate">{cleanDesc(row) || cat.shortLabel || cat.label}</div>
                       <div className="text-[11px] text-slate-400 flex items-center gap-1.5 truncate">
                         <span>{cat.shortLabel || cat.label}</span>
-                        {isBiz && <span className="lm-badge lm-badge-accent">Biz</span>}
+                        {row._ledger === 'business' && <span className="lm-badge lm-badge-accent">Biz</span>}
                         {row.payment_mode && <span className="lm-badge">{formatPaymentMode(row.payment_mode)}</span>}
                       </div>
                     </div>
-                    <div className={`text-sm font-bold num shrink-0 ${row._inc ? 'text-emerald-400' : 'text-white'}`}>
+                    <div className={`text-sm font-bold num shrink-0 ${row._inc ? 'text-emerald-400' : row._trf ? 'text-sky-300' : 'text-white'}`}>
                       {row._inc ? '+' : ''}{formatMoney(row.amount)}
                     </div>
                   </button>
@@ -300,6 +353,7 @@ export default function HistoryPage() {
         onReset={() => { setFilters(EMPTY_FILTERS); setPage(1) }}
         monthsAvailable={monthsAvailable}
         customCats={customCats}
+        resultCount={filtered.length}
       />
       <EditExpenseSheet row={editingRow} open={!!editingRow} onClose={() => setEditingRow(null)} userId={user?.id} customCats={customCats} accounts={accounts} onChanged={loadAll} />
     </div>

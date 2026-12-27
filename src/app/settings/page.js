@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Palette, Tag, Plus, Trash2, Wallet, LayoutGrid } from 'lucide-react'
+import Link from 'next/link'
+import { Palette, Tag, Plus, Trash2, Wallet, LayoutGrid, Zap, ChevronRight } from 'lucide-react'
 import DataSection from '@/components/settings/DataSection'
 import { useOSSlice } from '@/lib/context/OSContext'
 import { useSettings } from '@/lib/hooks/useSettings'
@@ -61,8 +62,21 @@ export default function SettingsPage() {
     <div className="page-container space-y-5">
       <header>
         <h1 className="text-2xl font-extrabold text-white tracking-tight">Settings & Customization</h1>
-        <p className="text-xs text-zinc-400">Make LokiOS look, feel, and budget exactly how you want</p>
+        <p className="text-xs text-slate-400">Make LokiOS look, feel, and budget exactly how you want</p>
       </header>
+
+      <Link href="/accounts?tab=automations" className="lm-card lm-card-accent flex items-center justify-between gap-3 no-underline">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl grid place-items-center shrink-0" style={{ background: 'color-mix(in srgb, var(--lm-accent) 18%, transparent)' }}>
+            <Zap size={17} style={{ color: 'var(--lm-accent-soft)' }} />
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-bold text-white truncate">Automations & Webhooks</div>
+            <div className="text-xs text-slate-300 truncate">iPhone Back Tap, Razorpay revenue & SMS alerts</div>
+          </div>
+        </div>
+        <ChevronRight size={17} className="text-slate-400 shrink-0" />
+      </Link>
 
       {/* Appearance */}
       <section className="lm-card space-y-4">
@@ -188,9 +202,14 @@ export default function SettingsPage() {
 
       <DataSection user={user} />
 
-      <button type="button" className="lm-btn-ghost text-rose-400" onClick={() => confirm('Sign out of LokiOS?') && signOut()}>
-        Sign out of LokiOS
-      </button>
+      <div className="flex items-center justify-between gap-3 flex-wrap pt-1">
+        <button type="button" className="lm-btn-ghost text-rose-400" onClick={() => confirm('Sign out of LokiOS?') && signOut()}>
+          Sign out of LokiOS
+        </button>
+        <span className="text-[11px] text-slate-500 font-mono">
+          Build {(process.env.NEXT_PUBLIC_BUILD_ID || 'dev').slice(0, 7)}
+        </span>
+      </div>
     </div>
   )
 }

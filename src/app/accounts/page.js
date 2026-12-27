@@ -1,15 +1,17 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Plus, Trash2, CreditCard, Landmark, Smartphone, Users, Check, Copy, KeyRound, Bell, Upload, Zap } from 'lucide-react'
+import Link from 'next/link'
+import { Plus, Trash2, CreditCard, Landmark, Smartphone, Users, Check, Copy, KeyRound, Bell, Upload, Zap, Activity, RefreshCw, ArrowUpRight } from 'lucide-react'
 import { useOSSlice } from '@/lib/context/OSContext'
 import { useSettings } from '@/lib/hooks/useSettings'
 import { createClient } from '@/lib/supabase/client'
 import { formatMoney } from '@/lib/utils/money'
 import { getLocalDateStr } from '@/lib/utils/dates'
-import { bulkInsertBudgetExpenses } from '@/lib/utils/budget'
+import { bulkInsertBudgetExpenses, fetchBudgetLogs } from '@/lib/utils/budget'
 import { parseStatementCsv, parseMultiLineAlerts } from '@/lib/utils/statementParser'
-import { ACCOUNT_TYPES, fetchMoneyExtras, nextDayOfMonth } from '@/lib/utils/accounts'
+import { ACCOUNT_TYPES, fetchMoneyExtras, formatPaymentMode, nextDayOfMonth } from '@/lib/utils/accounts'
+import { cleanDesc, isIncome } from '@/lib/utils/moneyAnalytics'
 import SubscriptionsPanel from '@/components/budget/SubscriptionsPanel'
 
 const TABS = [
@@ -18,6 +20,16 @@ const TABS = [
   { id: 'bills', label: 'Bills & EMIs', icon: CreditCard },
   { id: 'splits', label: 'Splits', icon: Users },
 ]
+
+function relTime(iso) {
+  if (!iso) return 'Never'
+  const diffMin = Math.floor((Date.now() - new Date(iso).getTime()) / 60000)
+  if (diffMin < 1) return 'Just now'
+  if (diffMin < 60) return `${diffMin}m ago`
+  const diffHr = Math.floor(diffMin / 60)
+  if (diffHr < 24) return `${diffHr}h ago`
+  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+}
 
 export default function AccountsPage() {
   const { user } = useOSSlice('auth')
@@ -33,6 +45,9 @@ export default function AccountsPage() {
   const [splits, setSplits] = useState([])
   const [participants, setParticipants] = useState([])
   const [tokens, setTokens] = useState([])
+  const [webhookLogs, setWebhookLogs] = useState([])
+  const [health, setHealth] = useState(null)
+  const [refreshing, setRefreshing] = useState(false)
   const [msg, setMsg] = useState('')
   const [notifPerm, setNotifPerm] = useState(() => (typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'))
 
@@ -46,12 +61,23 @@ export default function AccountsPage() {
 
   const loadAll = useCallback(async () => {
     if (!user?.id) return
-    const ex = await fetchMoneyExtras(user.id)
-    setAccounts(ex.accounts || [])
-    setSplits(ex.splits || [])
-    setParticipants(ex.participants || [])
-    const tokRes = await fetch('/api/ingest/token').then((r) => (r.ok ? r.json() : { tokens: [] })).catch(() => ({ tokens: [] }))
-    setTokens(tokRes.tokens || [])
+    setRefreshing(true)
+    try {
+      const [ex, tokRes, bLogs, hRes] = await Promise.all([
+        fetchMoneyExtras(user.id),
+        fetch('/api/ingest/token').then((r) => (r.ok ? r.json() : { tokens: [] })).catch(() => ({ tokens: [] })),
+        fetchBudgetLogs(user.id),
+        fetch('/api/health', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      ])
+      setAccounts(ex.accounts || [])
+      setSplits(ex.splits || [])
+      setParticipants(ex.participants || [])
+      setTokens(tokRes.tokens || [])
+      setWebhookLogs((bLogs || []).filter((r) => r.source === 'razorpay_webhook' || r.source === 'sms_webhook'))
+      setHealth(hRes)
+    } finally {
+      setRefreshing(false)
+    }
   }, [user])
 
   useEffect(() => {
@@ -60,15 +86,25 @@ export default function AccountsPage() {
     Promise.all([
       fetchMoneyExtras(user.id),
       fetch('/api/ingest/token').then((r) => (r.ok ? r.json() : { tokens: [] })).catch(() => ({ tokens: [] })),
-    ]).then(([ex, tokRes]) => {
+      fetchBudgetLogs(user.id),
+      fetch('/api/health', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([ex, tokRes, bLogs, hRes]) => {
       if (!active) return
       setAccounts(ex.accounts || [])
       setSplits(ex.splits || [])
       setParticipants(ex.participants || [])
       setTokens(tokRes.tokens || [])
+      setWebhookLogs((bLogs || []).filter((r) => r.source === 'razorpay_webhook' || r.source === 'sms_webhook'))
+      setHealth(hRes)
     }).catch(() => {})
     return () => { active = false }
   }, [user])
+
+  useEffect(() => {
+    const h = () => loadAll()
+    window.addEventListener('lokios:money-changed', h)
+    return () => window.removeEventListener('lokios:money-changed', h)
+  }, [loadAll])
 
   const copy = (txt, label = 'Copied!') => {
     navigator.clipboard?.writeText(txt)
@@ -212,6 +248,30 @@ export default function AccountsPage() {
     loadAll()
   }
 
+  const webhookStats = useMemo(() => {
+    const thisMonth = getLocalDateStr().slice(0, 7)
+    let rzpTotal = 0, rzpCount = 0, rzpMonth = 0, hookCount = 0
+    for (const r of webhookLogs) {
+      const amt = Number(r.amount) || 0
+      if (r.source === 'razorpay_webhook') {
+        rzpTotal += amt
+        rzpCount += 1
+        if (String(r.date || '').startsWith(thisMonth)) rzpMonth += amt
+      } else {
+        hookCount += 1
+      }
+    }
+    const lastTokenUse = tokens.map((t) => t.last_used_at).filter(Boolean).sort().reverse()[0] || null
+    return {
+      rzpTotal: Math.round(rzpTotal),
+      rzpCount,
+      rzpMonth: Math.round(rzpMonth),
+      hookCount,
+      totalEvents: webhookLogs.length,
+      lastTokenUse,
+    }
+  }, [webhookLogs, tokens])
+
   const baseUrl = typeof window !== 'undefined' ? window.location.origin : 'https://lokios.vercel.app'
   const upiWebhook = `${baseUrl}/api/ingest/upi`
   const rzpWebhook = `${baseUrl}/api/ingest/razorpay`
@@ -236,11 +296,90 @@ export default function AccountsPage() {
 
       {msg && <p className="text-xs px-3 py-2 rounded-xl bg-white/[0.07] border border-white/[0.12] text-emerald-300">{msg}</p>}
 
-      {/* AUTOMATIONS: iPhone Back Tap + Razorpay + Webhook + CSV Paste */}
+      {/* AUTOMATIONS: Live Dashboard + iPhone Back Tap + Razorpay + Webhook + CSV Paste */}
       {tab === 'automations' && (
         <div className="space-y-3.5">
-          {/* 1. iPhone Back Tap Shortcut */}
+          {/* 0. Live Webhook & Revenue Dashboard */}
           <section className="lm-card lm-card-accent space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Activity size={16} style={{ color: 'var(--lm-accent-soft)' }} className="shrink-0" />
+                <h2 className="text-sm font-bold text-white truncate">Webhook &amp; Revenue Dashboard</h2>
+              </div>
+              <button type="button" onClick={loadAll} disabled={refreshing} className="lm-circle-btn" style={{ width: 32, height: 32 }} aria-label="Refresh webhook data" title="Refresh">
+                <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
+              </button>
+            </div>
+
+            {/* Live Status Pills */}
+            <div className="flex flex-wrap gap-1.5">
+              <span className={`lm-badge ${health?.env?.razorpay_configured ? 'lm-badge-accent' : 'lm-badge-warn'}`}>
+                Razorpay: {health == null ? 'Checking…' : health?.env?.razorpay_configured ? 'Ready' : 'Secret missing in Vercel'}
+              </span>
+              <span className={`lm-badge ${tokens.length > 0 ? 'lm-badge-accent' : ''}`}>
+                Back Tap / SMS: {tokens.length} {tokens.length === 1 ? 'token' : 'tokens'}{webhookStats.lastTokenUse ? ` · ${relTime(webhookStats.lastTokenUse)}` : ''}
+              </span>
+            </div>
+
+            {/* Compact 3-Stat Strip */}
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="p-2.5 rounded-xl bg-black/30 border border-white/[0.06]">
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">Razorpay</div>
+                <div className="text-sm font-extrabold text-emerald-400 num">{formatMoney(webhookStats.rzpTotal)}</div>
+                <div className="text-[10px] text-slate-400">{webhookStats.rzpCount} paid</div>
+              </div>
+              <div className="p-2.5 rounded-xl bg-black/30 border border-white/[0.06]">
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">This Month</div>
+                <div className="text-sm font-extrabold text-white num">{formatMoney(webhookStats.rzpMonth)}</div>
+                <div className="text-[10px] text-slate-400">revenue</div>
+              </div>
+              <div className="p-2.5 rounded-xl bg-black/30 border border-white/[0.06]">
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">Shortcut</div>
+                <div className="text-sm font-extrabold text-white num">{webhookStats.hookCount}</div>
+                <div className="text-[10px] text-slate-400">auto-logged</div>
+              </div>
+            </div>
+
+            {/* Recent Captured Webhook Events */}
+            {webhookLogs.length === 0 ? (
+              <p className="text-xs text-slate-300 bg-black/25 border border-white/[0.06] rounded-xl p-3">
+                No webhook events received yet. Once Razorpay sends a payment or you run your iPhone Back Tap shortcut, every captured transaction shows up live right here.
+              </p>
+            ) : (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px] text-slate-400 px-0.5">
+                  <span>Recent captured events</span>
+                  <Link href="/history?ledger=business" className="text-xs font-semibold flex items-center gap-0.5 no-underline" style={{ color: 'var(--lm-accent-soft)' }}>
+                    All <ArrowUpRight size={12} />
+                  </Link>
+                </div>
+                <div className="divide-y divide-white/[0.06]">
+                  {webhookLogs.slice(0, 8).map((r) => {
+                    const inc = isIncome(r)
+                    const isRzp = r.source === 'razorpay_webhook'
+                    return (
+                      <div key={r.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="text-white font-semibold truncate">{cleanDesc(r) || (isRzp ? 'Razorpay payment' : 'Webhook entry')}</div>
+                          <div className="text-[10px] text-slate-400 flex items-center gap-1.5 truncate">
+                            <span className={`lm-badge ${isRzp ? 'lm-badge-accent' : ''}`}>{isRzp ? 'Razorpay' : 'Shortcut/SMS'}</span>
+                            <span>{r.date}</span>
+                            {r.payment_mode && <span>· {formatPaymentMode(r.payment_mode)}</span>}
+                          </div>
+                        </div>
+                        <span className={`font-bold num shrink-0 ${inc ? 'text-emerald-400' : 'text-white'}`}>
+                          {inc ? '+' : ''}{formatMoney(r.amount)}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* 1. iPhone Back Tap Shortcut */}
+          <section className="lm-card space-y-3">
             <div className="flex items-center gap-2">
               <Smartphone size={17} style={{ color: 'var(--lm-accent-soft)' }} />
               <h2 className="text-sm font-bold text-white">iPhone Double-Tap (Back Tap) Quick Add</h2>

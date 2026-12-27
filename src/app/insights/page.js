@@ -10,7 +10,7 @@ import { formatMoney } from '@/lib/utils/money'
 import { fetchBudgetLogs } from '@/lib/utils/budget'
 import { fetchBusinessExpenses } from '@/lib/utils/businessExpenses'
 import { fetchMoneyExtras, upsertCategoryBudget } from '@/lib/utils/accounts'
-import { buildMonthlyPace, buildCategoryBreakdown, buildSixMonthTrend, buildTopMerchants, prevMonthKey } from '@/lib/utils/moneyAnalytics'
+import { buildMonthlyPace, buildCategoryBreakdown, buildSixMonthTrend, buildTopMerchants, prevMonthKey, isIncome, isTransfer } from '@/lib/utils/moneyAnalytics'
 
 function DonutChart({ slices, total }) {
   const r = 56
@@ -144,8 +144,8 @@ export default function InsightsPage() {
   const last7Total = useMemo(() => {
     const cut = new Date(`${today}T12:00:00`)
     cut.setDate(cut.getDate() - 6)
-    const cutStr = cut.toISOString().slice(0, 10)
-    return logs.filter((r) => r.date >= cutStr && r.date <= today && r.tx_type !== 'income').reduce((s, r) => s + (Number(r.amount) || 0), 0)
+    const cutStr = getLocalDateStr(cut)
+    return logs.filter((r) => r.date >= cutStr && r.date <= today && !isIncome(r) && !isTransfer(r)).reduce((s, r) => s + (Number(r.amount) || 0), 0)
   }, [logs, today])
 
   const monthsAvail = useMemo(() => {

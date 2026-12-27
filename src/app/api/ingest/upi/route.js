@@ -72,7 +72,7 @@ export async function POST(request) {
       merchant: body.merchant || 'UPI Payment',
       description: body.merchant || rawText || 'UPI Payment',
       category: body.category || (body.tx_type === 'income' ? 'income' : 'other'),
-      date: body.date || new Date().toISOString().slice(0, 10),
+      date: body.date || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
       payment_mode: body.payment_mode || 'upi',
       external_ref: body.external_ref || `hook:${Date.now()}:${body.amount}`,
       source: 'sms_webhook',
